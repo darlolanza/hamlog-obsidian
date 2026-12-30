@@ -976,6 +976,53 @@ var HamLogDirectoryModal = class extends import_obsidian2.Modal {
 // src/store.ts
 var import_obsidian3 = require("obsidian");
 
+// src/note.ts
+var sections = [
+  { title: "Datos b\xE1sicos", fields: [["CALL", "Indicativo del corresponsal"], ["QSO_DATE", "Fecha del contacto", "date"], ["TIME_ON", "Hora de inicio UTC", "time"], ["TIME_OFF", "Hora de finalizaci\xF3n UTC", "time"], ["QSO_DATE_OFF", "Fecha de finalizaci\xF3n", "date"], ["BAND", "Banda"], ["FREQ", "Frecuencia TX", "mhz"], ["FREQ_RX", "Frecuencia RX", "mhz"], ["BAND_RX", "Banda RX"], ["MODE", "Modo"], ["SUBMODE", "Submodo"], ["RST_SENT", "Reporte enviado"], ["RST_RCVD", "Reporte recibido"]] },
+  { title: "Datos del corresponsal", fields: [["NAME", "Nombre"], ["QTH", "Localidad"], ["COUNTRY", "Pa\xEDs"], ["DXCC", "Entidad DXCC"], ["CONT", "Continente"], ["STATE", "Provincia o estado"], ["GRIDSQUARE", "Grid Locator"], ["CQZ", "Zona CQ"], ["ITUZ", "Zona ITU"]] },
+  { title: "Estaci\xF3n propia", fields: [["STATION_CALLSIGN", "Indicativo propio"], ["OPERATOR", "Operador"], ["MY_CITY", "Ubicaci\xF3n propia"], ["MY_COUNTRY", "Pa\xEDs propio"], ["MY_GRIDSQUARE", "Grid Locator propio"], ["TX_PWR", "Potencia utilizada", "w"], ["MY_RIG", "Equipo utilizado"], ["MY_ANTENNA", "Antena utilizada"]] },
+  { title: "Confirmaciones", fields: [["QSL_SENT", "QSL enviada"], ["QSL_RCVD", "QSL recibida"], ["QSLSDATE", "Fecha de env\xEDo", "date"], ["QSLRDATE", "Fecha de recepci\xF3n", "date"], ["QSL_VIA", "QSL Manager / v\xEDa"], ["LOTW_QSL_RCVD", "Confirmaci\xF3n LoTW"], ["LOTW_QSL_SENT", "Env\xEDo LoTW"], ["LOTW_QSLRDATE", "Fecha recepci\xF3n LoTW", "date"], ["LOTW_QSLSDATE", "Fecha env\xEDo LoTW", "date"], ["EQSL_QSL_RCVD", "Confirmaci\xF3n eQSL"], ["EQSL_QSL_SENT", "Env\xEDo eQSL"], ["EQSL_QSLRDATE", "Fecha recepci\xF3n eQSL", "date"], ["EQSL_QSLSDATE", "Fecha env\xEDo eQSL", "date"]] },
+  { title: "Datos adicionales", fields: [["PROP_MODE", "Modo de propagaci\xF3n"], ["SAT_NAME", "Sat\xE9lite"], ["SAT_MODE", "Modo del sat\xE9lite"], ["IOTA", "Referencia IOTA"], ["SOTA_REF", "Referencia SOTA"], ["POTA_REF", "Referencia POTA"], ["CONTEST_ID", "Concurso"], ["COMMENT", "Comentarios"], ["NOTES", "Notas personales"]] }
+];
+var safe = (s) => s.replace(/[&<>"|\\`*_~\[\]#!]/g, (c) => "&#" + c.charCodeAt(0) + ";").replace(/\r\n|\r|\n/g, "<br>");
+function format(f, [k, , type]) {
+  const v = val(f, k);
+  if (!v) return "\u2014";
+  return safe(type === "date" ? displayDate(v) : type === "time" ? displayTime(v) : type === "mhz" ? v + " MHz" : type === "w" ? v + " W" : v);
+}
+var START = "<!-- hamlog: ficha inicio -->";
+var END = "<!-- hamlog: ficha fin -->";
+function renderNote(q) {
+  const f = q.fields, title = safe(val(f, "CALL") || "QSO sin indicativo"), date = safe(displayDate(val(f, "QSO_DATE")));
+  const lines = [START, "# " + title + (date ? " \xB7 " + date : ""), ""];
+  const known = /* @__PURE__ */ new Set();
+  for (const group of sections) {
+    lines.push("## " + group.title, "", "| Campo | Valor |", "| --- | --- |");
+    for (const field of group.fields) {
+      known.add(field[0]);
+      lines.push("| " + field[1] + " | " + format(f, field) + " |");
+    }
+    lines.push("");
+  }
+  const additional = Object.keys(f).filter((k) => !known.has(k)).sort();
+  if (additional.length) {
+    lines.push("## Otros campos ADIF", "", "| Campo ADIF | Valor |", "| --- | --- |");
+    for (const k of additional) lines.push("| " + safe(k) + " | " + format(f, [k, k]) + " |");
+    lines.push("");
+  }
+  lines.push(END);
+  return lines.join("\n");
+}
+function updateNoteBody(body, q) {
+  const starts = body.split(/\r?\n/).filter((l) => l === START).length, ends = body.split(/\r?\n/).filter((l) => l === END).length;
+  const generated = renderNote(q);
+  if (!starts && !ends) return "\n" + generated + "\n\n" + (body.trim() ? body : "## Notas de la b\xF3veda\n\n");
+  if (starts !== 1 || ends !== 1) throw Error("Marcadores de ficha HamLog incompletos o repetidos; revis\xE1 la nota.");
+  const a = /^<!-- hamlog: ficha inicio -->\r?$/m.exec(body)?.index ?? -1, b = /^<!-- hamlog: ficha fin -->\r?$/m.exec(body)?.index ?? -1;
+  if (a < 0 || b < a) throw Error("Marcadores de ficha HamLog fuera de orden.");
+  return body.slice(0, a) + generated + body.slice(b + END.length);
+}
+
 // src/paths.ts
 var ROOT = "500_HamRadio";
 var QSO_ROOT = ROOT + "/01_qso";
@@ -1004,8 +1051,31 @@ function decode(text) {
   for (const [k, v] of Object.entries(x.fields)) if (!/^[A-Z0-9_]+$/.test(k) || !v || typeof v.value !== "string" || v.type !== void 0 && !/^[A-Z]$/.test(v.type)) throw Error("Campos inv\xE1lidos");
   return { id: x.id, fields: x.fields };
 }
+var FRONT = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/;
+var NOTE_CLASS = "hamlog-qso-note";
+function withNoteClass(meta) {
+  const old = meta.cssclasses;
+  if (Array.isArray(old)) {
+    if (!old.includes(NOTE_CLASS)) meta.cssclasses = [...old, NOTE_CLASS];
+  } else if (typeof old === "string" && old.trim()) meta.cssclasses = [old, NOTE_CLASS];
+  else if (old === void 0 || old === null || old === "") meta.cssclasses = [NOTE_CLASS];
+  return meta;
+}
 function encode(q) {
-  return "---\n" + (0, import_obsidian3.stringifyYaml)({ type: "hamlog-qso", id: q.id, fields: q.fields }).trimEnd() + "\n---\n";
+  return "---\n" + (0, import_obsidian3.stringifyYaml)(withNoteClass({ type: "hamlog-qso", id: q.id, fields: q.fields })).trimEnd() + "\n---\n";
+}
+function prepareNote(text, q, edit = false) {
+  const match = FRONT.exec(text);
+  if (!match) throw Error("Falta YAML de HamLog.");
+  const meta = (0, import_obsidian3.parseYaml)(match[1]);
+  const before = JSON.stringify(meta.cssclasses);
+  withNoteClass(meta);
+  if (edit) {
+    meta.id = q.id;
+    meta.fields = q.fields;
+  }
+  const header = edit || before !== JSON.stringify(meta.cssclasses) ? "---\n" + (0, import_obsidian3.stringifyYaml)(meta).trimEnd() + "\n---\n" : match[0];
+  return header + updateNoteBody(text.slice(match[0].length), q);
 }
 var Store = class {
   constructor(app) {
@@ -1110,16 +1180,49 @@ var Store = class {
     }
     return { result, errors };
   }
+  async migrateNotes() {
+    if (this.noteMigration) return this.noteMigration;
+    const task = this.prepareNotes();
+    this.noteMigration = task;
+    try {
+      return await task;
+    } finally {
+      this.noteMigration = void 0;
+    }
+  }
+  async prepareNotes() {
+    const out = { updated: 0, pending: [] };
+    for (const file of this.app.vault.getMarkdownFiles().filter((f) => isQsoPath(f.path))) {
+      try {
+        const raw = await this.app.vault.read(file);
+        const q = decode(raw);
+        if (!q) {
+          out.pending.push(file.path);
+          continue;
+        }
+        const next = prepareNote(raw, q);
+        if (next === raw) continue;
+        await this.app.vault.process(file, (current) => {
+          if (current !== raw) throw Error("El registro cambi\xF3 durante la migraci\xF3n.");
+          return next;
+        });
+        out.updated++;
+        if (out.updated % 20 === 0) await new Promise((resolve) => setTimeout(resolve, 0));
+      } catch {
+        out.pending.push(file.path);
+      }
+    }
+    return out;
+  }
   async save(q, original) {
     if (original) {
       await this.app.vault.process(original.file, (current) => {
         if (current !== original.raw) throw Error("El registro cambi\xF3 en la b\xF3veda. Volv\xE9 a abrirlo antes de editar.");
-        const body = current.replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, "");
-        return encode(q) + body;
+        return prepareNote(current, q, true);
       });
     } else {
       await this.folder(dateFolder(q.fields));
-      await this.app.vault.create((0, import_obsidian3.normalizePath)(qsoPath(q.fields, q.id)), encode(q));
+      await this.app.vault.create((0, import_obsidian3.normalizePath)(qsoPath(q.fields, q.id)), encode(q) + updateNoteBody("", q));
     }
   }
   async delete(file) {
@@ -1292,6 +1395,12 @@ var HamView = class extends import_obsidian4.ItemView {
       if (m.moved || m.exports || m.pending.length) new import_obsidian4.Notice("HamLog: " + m.moved + " QSO y " + m.exports + " exportaciones trasladados a " + ROOT + (m.pending.length ? " \xB7 " + m.pending.length + " archivos pendientes, conservados en HamLog." : ""), 8e3);
     } catch {
       new import_obsidian4.Notice("No se pudo preparar la nueva carpeta de HamLog. Los archivos anteriores se conservan.", 8e3);
+    }
+    try {
+      const n = await this.plugin.store.migrateNotes();
+      if (n.updated || n.pending.length) new import_obsidian4.Notice("HamLog: " + n.updated + " fichas Markdown preparadas" + (n.pending.length ? " \xB7 " + n.pending.length + " pendientes (sin sobrescribir)" : "") + ".", 8e3);
+    } catch {
+      new import_obsidian4.Notice("No se pudieron preparar todas las fichas Markdown.", 8e3);
     }
     await this.reload();
     if (!Object.keys(this.plugin.data.lastRadio).length && this.rows.length) {
@@ -1720,7 +1829,7 @@ var HamView = class extends import_obsidian4.ItemView {
     const actions = card.createDiv("hamlog-actions hamlog-record-actions");
     const open = this.btn(actions, "", async () => {
       const leaf = this.app.workspace.getLeaf("tab");
-      await leaf.openFile(row.file, { active: true });
+      await leaf.openFile(row.file, { active: true, state: { mode: "preview" } });
       await this.app.workspace.revealLeaf(leaf);
     });
     open.addClass("hamlog-open-note");

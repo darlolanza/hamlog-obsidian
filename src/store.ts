@@ -1,5 +1,6 @@
 import {App,TFile,parseYaml,stringifyYaml,normalizePath} from "obsidian";
 import {Fields,Qso} from "./core";
+import {updateNoteBody} from "./note";
 import {ROOT,QSO_ROOT,EXPORT_ROOT,LEGACY_QSO,LEGACY_EXPORT,FOLDERS,dateFolder,isQsoPath,qsoPath} from "./paths";
 export {ROOT} from "./paths";
 export function decode(text:string):Qso|null{
@@ -8,11 +9,31 @@ export function decode(text:string):Qso|null{
  for(const [k,v] of Object.entries(x.fields))if(!/^[A-Z0-9_]+$/.test(k)||!v||typeof (v as any).value!=="string"||((v as any).type!==undefined&&!/^[A-Z]$/.test((v as any).type)))throw Error("Campos inválidos");
  return {id:x.id,fields:x.fields as Fields};
 }
-export function encode(q:Qso){return "---\n"+stringifyYaml({type:"hamlog-qso",id:q.id,fields:q.fields}).trimEnd()+"\n---\n";}
+const FRONT=/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/;
+const NOTE_CLASS="hamlog-qso-note";
+function withNoteClass(meta:Record<string,unknown>){
+ const old=meta.cssclasses;
+ if(Array.isArray(old)){if(!old.includes(NOTE_CLASS))meta.cssclasses=[...old,NOTE_CLASS];}
+ else if(typeof old==="string"&&old.trim())meta.cssclasses=[old,NOTE_CLASS];
+ else if(old===undefined||old===null||old==="")meta.cssclasses=[NOTE_CLASS];
+ // Preserve nonstandard custom values rather than replacing them.
+ return meta;
+}
+export function encode(q:Qso){return "---\n"+stringifyYaml(withNoteClass({type:"hamlog-qso",id:q.id,fields:q.fields})).trimEnd()+"\n---\n";}
+export function prepareNote(text:string,q:Qso,edit=false){
+ const match=FRONT.exec(text);if(!match)throw Error("Falta YAML de HamLog.");
+ const meta=parseYaml(match[1]) as Record<string,unknown>;
+ const before=JSON.stringify(meta.cssclasses);
+ withNoteClass(meta);
+ if(edit){meta.id=q.id;meta.fields=q.fields;}
+ const header=edit||before!==JSON.stringify(meta.cssclasses)?"---\n"+stringifyYaml(meta).trimEnd()+"\n---\n":match[0];
+ return header+updateNoteBody(text.slice(match[0].length),q);
+}
 type Entry={q:Qso;file:TFile;raw:string};
 export type Migration={moved:number;exports:number;pending:string[]};
 export class Store {
  private migration?:Promise<Migration>;
+ private noteMigration?:Promise<{updated:number;pending:string[]}>;
  constructor(private app:App){}
  async folder(path:string){let p="";for(const bit of path.split("/")){p=p?p+"/"+bit:bit;if(!this.app.vault.getAbstractFileByPath(p)){try{await this.app.vault.createFolder(p);}catch(e){if(!this.app.vault.getAbstractFileByPath(p))throw e;}}}}
  async migrateLegacy(){if(this.migration)return this.migration;const task=this.moveLegacy();this.migration=task;try{return await task;}finally{this.migration=undefined;}}
@@ -41,6 +62,19 @@ export class Store {
  }
  async list(){const result:Entry[]=[];const errors:string[]=[];const seen=new Map<string,Entry>();const files=this.app.vault.getMarkdownFiles().filter(f=>isQsoPath(f.path)).sort((a,b)=>Number(b.path.startsWith(QSO_ROOT+"/"))-Number(a.path.startsWith(QSO_ROOT+"/")));
   for(const file of files){try{const raw=await this.app.vault.read(file);const q=decode(raw);if(!q){errors.push(file.path);continue;}const prior=seen.get(q.id);if(prior){if(prior.raw!==raw)errors.push(file.path+" (ID duplicado con contenido distinto)");continue;}const entry={q,file,raw};seen.set(q.id,entry);result.push(entry);}catch{errors.push(file.path);}}return {result,errors};}
- async save(q:Qso,original?:{file:TFile;raw:string}){if(original){await this.app.vault.process(original.file,current=>{if(current!==original.raw)throw Error("El registro cambió en la bóveda. Volvé a abrirlo antes de editar.");const body=current.replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/,"");return encode(q)+body;});}else{await this.folder(dateFolder(q.fields));await this.app.vault.create(normalizePath(qsoPath(q.fields,q.id)),encode(q));}}
+ async migrateNotes(){
+  if(this.noteMigration)return this.noteMigration;
+  const task=this.prepareNotes();this.noteMigration=task;try{return await task;}finally{this.noteMigration=undefined;}
+ }
+ private async prepareNotes(){
+  const out={updated:0,pending:[] as string[]};
+  for(const file of this.app.vault.getMarkdownFiles().filter(f=>isQsoPath(f.path))){
+   try{const raw=await this.app.vault.read(file);const q=decode(raw);if(!q){out.pending.push(file.path);continue;}const next=prepareNote(raw,q);if(next===raw)continue;
+    await this.app.vault.process(file,current=>{if(current!==raw)throw Error("El registro cambió durante la migración.");return next;});out.updated++;
+    if(out.updated%20===0)await new Promise<void>(resolve=>setTimeout(resolve,0));
+   }catch{out.pending.push(file.path);}
+  }return out;
+ }
+ async save(q:Qso,original?:{file:TFile;raw:string}){if(original){await this.app.vault.process(original.file,current=>{if(current!==original.raw)throw Error("El registro cambió en la bóveda. Volvé a abrirlo antes de editar.");return prepareNote(current,q,true);});}else{await this.folder(dateFolder(q.fields));await this.app.vault.create(normalizePath(qsoPath(q.fields,q.id)),encode(q)+updateNoteBody("",q));}}
  async delete(file:TFile){await this.app.fileManager.trashFile(file);}
 }

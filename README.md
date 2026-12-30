@@ -1,4 +1,4 @@
-# HamLog para Obsidian · v0.1.6
+# HamLog para Obsidian · v0.1.7
 
 Libro de guardia offline, en español argentino, para escritorio y Android. Interfaz propia, no replica Log4OM. El registro funciona sin cuenta, Internet ni CAT; los directorios en línea son opcionales.
 
@@ -22,7 +22,7 @@ En Android, se copia la misma carpeta dentro de la bóveda local. Si el gestor d
 - CSS adaptable, colores azul y naranja, herencia del tema Obsidian.
 
 ## Datos y privacidad
-Cada QSO nuevo se guarda como Markdown en `500_HamRadio/01_qso/AAAA/MM/<uuid>.md` (fecha UTC). Los registros importados sin fecha válida se guardan en `sin_fecha`. El nombre estable se mantiene al editar contactos, incluso si se corrige la fecha. Las exportaciones se guardan en `500_HamRadio/06_exportaciones`. Los valores ADIF viven en un mapa YAML `fields`, con valor textual e indicador de tipo opcional. El ID estable no depende de indicativos y evita colisiones. El cuerpo Markdown existente se conserva al editar. El borrador y los perfiles residen en la configuración local del plugin (`data.json`); no se incluyen en este repositorio. Hacé backup de ambas ubicaciones. El perfil predeterminado se aplica a nuevos formularios; también puede aplicarse manualmente al borrador abierto.
+Cada QSO nuevo se guarda como Markdown en `500_HamRadio/01_qso/AAAA/MM/<uuid>.md` (fecha UTC). Los registros importados sin fecha válida se guardan en `sin_fecha`. El nombre estable se mantiene al editar contactos, incluso si se corrige la fecha. Las exportaciones se guardan en `500_HamRadio/06_exportaciones`. Los valores ADIF viven en un mapa YAML `fields`, con valor textual e indicador de tipo opcional. El ID estable no depende de indicativos y evita colisiones. La ficha Markdown se actualiza al editar; el texto exterior al bloque generado y las propiedades propias se conservan. El borrador y los perfiles residen en la configuración local del plugin (`data.json`); no se incluyen en este repositorio. Hacé backup de ambas ubicaciones. El perfil predeterminado se aplica a nuevos formularios; también puede aplicarse manualmente al borrador abierto.
 
 Los campos desconocidos de **registros QSO** se conservan, incluida su longitud lógica e indicador de tipo. La cabecera ADIF de origen, el orden textual, los espacios entre etiquetas y la codificación original no se reproducen byte a byte; se genera nueva cabecera. CSV utiliza columnas ADIF, UTF-8 y comillas estándar; no conserva indicadores de tipo y neutraliza valores que podrían ejecutarse como fórmulas en una planilla anteponiendo un apóstrofo. Para un intercambio fiel preferí ADIF. El importador espera ADI de texto, no ADX XML; acepta UTF-8, UTF-16 con BOM y usa Windows-1252 como alternativa si UTF-8 no es válido. Campos repetidos dentro de un QSO o sintaxis truncada se rechazan antes de escribir contactos. Un fallo de almacenamiento durante importación puede dejar registros importados hasta ese momento; la notificación muestra cuántos se guardaron. Los originales no se modifican.
 
@@ -80,3 +80,10 @@ En Inicio, **Ver todos** junto a Últimos contactos abre el listado completo, si
 ## v0.1.6 — Abrir la nota original
 
 En cada tarjeta de QSO, el ícono celeste de hoja abre el Markdown original en otra pestaña de Obsidian. Editar abre el formulario y Eliminar, destacado en rojo, conserva la confirmación previa. Disponible tanto en Inicio como en Contactos.
+
+
+## v0.1.7 — Fichas Markdown legibles
+
+Los QSO nuevos y existentes incluyen una ficha con indicativo y fecha como encabezado, tablas por categoría, todos los campos ADIF adicionales y un espacio de notas libres. La primera apertura de HamLog actualiza las notas existentes en la bóveda local; es idempotente, no cambia rutas ni IDs y no crea duplicados. Antes de actualizar, es recomendable tener una copia de seguridad y pausar la sincronización en otros dispositivos.
+
+El ícono celeste abre la nota en modo lectura. El UUID sigue siendo el nombre físico estable del archivo; los metadatos se mantienen disponibles desde la vista de edición/fuente de Obsidian. La ficha se genera a partir de los campos YAML, que siguen siendo la fuente de verdad para HamLog y las exportaciones. Editá los datos del QSO desde HamLog y escribí tus notas propias fuera de los marcadores de ficha, en «Notas de la bóveda» o al final. Los marcadores incompletos se dejan intactos y se notifican como pendientes. La primera migración puede tardar varios segundos.

@@ -1,5 +1,10 @@
 # Cambios
 
+## 0.1.7
+- Fichas Markdown con encabezado indicativo/fecha, tablas agrupadas, campos adicionales y notas libres.
+- Migración idempotente de QSO existentes, sin cambios de rutas, IDs o valores ADIF; se preservan notas libres y propiedades propias.
+- Apertura de la nota en modo lectura.
+
 ## 0.1.6
 - Ícono de hoja celeste para abrir el Markdown original de cada QSO en una pestaña independiente; botón Eliminar en rojo.
 
