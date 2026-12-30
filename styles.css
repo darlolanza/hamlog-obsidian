@@ -101,3 +101,9 @@
 .hamlog-import progress{width:100%;accent-color:var(--interactive-accent)}
 .hamlog-import progress[hidden]{display:none}
 .hamlog-import-status:empty{display:none}
+
+/* Dashboard: shortcut to the complete log. */
+.hamlog-recent-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:16px}
+.hamlog-recent-head h3{margin:0;min-width:0}
+.hamlog .hamlog-view-all{flex-shrink:0;min-height:44px;padding:6px 10px;background:transparent;box-shadow:none;color:var(--text-accent);font-weight:600;white-space:nowrap}
+.hamlog .hamlog-view-all:hover,.hamlog .hamlog-view-all:focus-visible{background:var(--background-modifier-hover)}

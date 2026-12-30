@@ -1,5 +1,8 @@
 # Cambios
 
+## 0.1.5
+- Acceso «Ver todos» junto a Últimos contactos en Inicio, abre el libro completo sin filtros y desde la primera página.
+
 ## 0.1.4
 - Selector sin filtro MIME y extensiones ADI/ADIF/CSV en mayúsculas o minúsculas; alternativa por ruta de bóveda.
 - Vista previa, progreso y resultado persistente; reintento seguro tras fallo parcial.

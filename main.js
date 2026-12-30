@@ -1497,7 +1497,15 @@ var HamView = class extends import_obsidian4.ItemView {
         r.createSpan({ text: String(n) });
       }
     }
-    this.body.createEl("h3", { text: "\xDAltimos contactos" });
+    const recentHead = this.body.createDiv("hamlog-recent-head");
+    recentHead.createEl("h3", { text: "\xDAltimos contactos" });
+    const all = this.btn(recentHead, "Ver todos", () => {
+      this.filter = { query: "", band: "", mode: "", country: "", from: "", to: "" };
+      this.page = 0;
+      this.go("log");
+    });
+    all.addClass("hamlog-view-all");
+    all.setAttribute("aria-label", "Ver todos los contactos del libro de guardia");
     for (const q of filterRecords(qs, {}).slice(0, 5)) this.recordCard(this.body, this.rows.find((r) => r.q.id === q.id));
     if (!qs.length) this.body.createEl("p", { text: "Registr\xE1 tu primer QSO o import\xE1 un archivo ADIF." });
   }
