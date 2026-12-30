@@ -1127,9 +1127,65 @@ var Store = class {
   }
 };
 
+// src/importing.ts
+function createId() {
+  if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
+  const b = crypto.getRandomValues(new Uint8Array(16));
+  b[6] = b[6] & 15 | 64;
+  b[8] = b[8] & 63 | 128;
+  const s = Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+  return [s.slice(0, 8), s.slice(8, 12), s.slice(12, 16), s.slice(16, 20), s.slice(20)].join("-");
+}
+function decodeImport(bytes) {
+  const b = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  if (b[0] === 255 && b[1] === 254) return new TextDecoder("utf-16le").decode(b);
+  if (b[0] === 254 && b[1] === 255) return new TextDecoder("utf-16be").decode(b);
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(b);
+  } catch {
+    return new TextDecoder("windows-1252").decode(b);
+  }
+}
+function previewImport(name, bytes) {
+  if (!/\.(adi|adif|csv)$/i.test(name)) throw Error("Eleg\xED un archivo .ADI, .ADIF o .CSV.");
+  const content = decodeImport(bytes);
+  const records = /\.csv$/i.test(name) ? parseCsv(content) : parseAdi(content).records;
+  if (!records.length) throw Error("El archivo no contiene QSO.");
+  const dates = records.map((f) => val(f, "QSO_DATE")).filter(validDate).sort();
+  return { name, records, first: dates[0] || "", last: dates[dates.length - 1] || "", invalidDates: records.length - dates.length };
+}
+function exactKey(f) {
+  return JSON.stringify(Object.keys(f).sort().map((k) => [k, f[k].value, f[k].type || ""]));
+}
+async function importRecords(records, existing, save, options) {
+  const exact = new Set(existing.map(exactKey)), possible = new Set(existing.map(duplicateKey));
+  const stats = { total: records.length, processed: 0, added: 0, omitted: 0 };
+  options.progress?.({ ...stats });
+  for (const f of records) {
+    const key = exactKey(f), coarse = duplicateKey(f);
+    if (options.skipExact && exact.has(key) || options.skipPossible && possible.has(coarse)) stats.omitted++;
+    else {
+      await save({ id: (options.id || createId)(), fields: f });
+      exact.add(key);
+      possible.add(coarse);
+      stats.added++;
+    }
+    stats.processed++;
+    options.progress?.({ ...stats });
+    if (stats.processed % 10 === 0) await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+  return stats;
+}
+function vaultImportPath(path) {
+  const p = path.trim();
+  if (!p || p.startsWith("/") || p.includes("\\") || p.includes(":") || p.split("/").some((x) => !x || x === ".." || x === ".")) throw Error("Ingres\xE1 una ruta relativa dentro de la b\xF3veda.");
+  if (!/\.(adi|adif|csv)$/i.test(p)) throw Error("La ruta debe terminar en .ADI, .ADIF o .CSV.");
+  return p;
+}
+
 // src/main.ts
 var VIEW = "hamlog-view";
-var uid = () => crypto.randomUUID();
+var uid = createId;
 var clone = (x) => JSON.parse(JSON.stringify(x));
 var stationFields = [["STATION_CALLSIGN", "Indicativo propio"], ["OPERATOR", "Operador"], ["MY_CITY", "Localidad"], ["MY_GRIDSQUARE", "Locator propio"], ["MY_COUNTRY", "Pa\xEDs propio"], ["MY_RIG", "Equipo"], ["MY_ANTENNA", "Antena"], ["TX_PWR", "Potencia (W)"]];
 var extras = [["TIME_OFF", "Hora final UTC"], ["QSO_DATE_OFF", "Fecha final UTC"], ["FREQ_RX", "Frecuencia RX (MHz)"], ["BAND_RX", "Banda RX"], ["DXCC", "Entidad DXCC (c\xF3digo)"], ["CONT", "Continente"], ["STATE", "Provincia / estado"], ["CQZ", "Zona CQ"], ["ITUZ", "Zona ITU"], ["PROP_MODE", "Propagaci\xF3n"], ["SAT_NAME", "Sat\xE9lite"], ["SAT_MODE", "Modo satelital"], ["QSL_SENT", "QSL enviada"], ["QSL_RCVD", "QSL recibida"], ["QSLSDATE", "Fecha QSL enviada"], ["QSLRDATE", "Fecha QSL recibida"], ["QSL_VIA", "QSL v\xEDa"], ["LOTW_QSL_RCVD", "LoTW recibida"], ["EQSL_QSL_RCVD", "eQSL recibida"], ["IOTA", "IOTA"], ["SOTA_REF", "SOTA"], ["POTA_REF", "POTA"], ["CONTEST_ID", "Concurso"], ...stationFields];
@@ -1245,7 +1301,7 @@ var HamView = class extends import_obsidian4.ItemView {
       await this.plugin.persist();
     }
     for (const event of ["create", "modify", "delete", "rename"]) this.registerEvent(this.app.vault.on(event, (f) => {
-      if (isQsoPath(f.path) && !this.busy && !this.importing && this.tab !== "nuevo") void this.reload();
+      if (isQsoPath(f.path) && !this.busy && !this.importing && this.tab !== "nuevo" && this.tab !== "archivos") void this.reload();
     }));
   }
   async onClose() {
@@ -1720,40 +1776,101 @@ var HamView = class extends import_obsidian4.ItemView {
   }
   files() {
     this.body.createEl("h3", { text: "Importar ADIF o CSV" });
-    this.body.createEl("p", { text: "Se conservan los campos desconocidos y se omiten posibles duplicados solo si eleg\xEDs hacerlo. No se modifica el archivo original." });
-    const file = this.body.createEl("input", { type: "file", attr: { accept: ".adi,.adif,.csv,text/plain,text/csv" } });
-    const skip = this.body.createEl("label");
-    const checkbox = skip.createEl("input", { type: "checkbox" });
-    checkbox.checked = false;
-    skip.appendText(" Omitir posibles duplicados");
-    this.btn(this.body, "Importar", async () => {
-      const selected = file.files?.[0];
-      if (!selected) throw Error("Seleccion\xE1 un archivo ADIF o CSV.");
-      const content = await selected.text();
-      const parsed = { records: selected.name.toLowerCase().endsWith(".csv") ? parseCsv(content) : parseAdi(content).records };
-      if (!parsed.records.length) throw Error("No hay registros para importar.");
-      if (!await ask(this.app, "Importar contactos", "Se encontraron " + parsed.records.length + " registros. Se conservar\xE1n los valores y campos del archivo; CSV no conserva indicadores de tipo ADIF.", "Importar")) return;
-      this.busy = true;
-      this.importing = true;
-      let added = 0, omitted = 0;
+    const panel = this.body.createDiv("hamlog-card hamlog-import");
+    panel.createEl("p", { text: "Seleccion\xE1 un archivo .ADI, .ADIF o .CSV. Se conserva el original y se crea un Markdown por cada QSO." });
+    const file = panel.createEl("input", { type: "file", attr: { "aria-label": "Seleccionar archivo ADIF o CSV" } });
+    const pathLabel = panel.createEl("label", { text: "O leer un archivo de la b\xF3veda", cls: "hamlog-import-label" });
+    const path = pathLabel.createEl("input", { type: "text", attr: { placeholder: EXPORT_ROOT + "/archivo.ADI" } });
+    let preview;
+    const read = this.btn(panel, "Leer desde la b\xF3veda", () => load(async () => {
+      const p = vaultImportPath(path.value);
+      return previewImport(p, await this.app.vault.adapter.readBinary(p));
+    }));
+    const summary = panel.createDiv({ cls: "hamlog-import-summary", text: "Todav\xEDa no seleccionaste un archivo." });
+    const exactLabel = panel.createEl("label", { cls: "hamlog-import-check" });
+    const exact = exactLabel.createEl("input", { type: "checkbox" });
+    exact.checked = true;
+    exactLabel.appendText(" Omitir QSO exactamente iguales (recomendado)");
+    const possibleLabel = panel.createEl("label", { cls: "hamlog-import-check" });
+    const possible = possibleLabel.createEl("input", { type: "checkbox" });
+    possibleLabel.appendText(" Omitir tambi\xE9n posibles duplicados (mismo indicativo, minuto, banda, modo y estaci\xF3n)");
+    const progress = panel.createEl("progress", { attr: { max: "1", value: "0", "aria-label": "Progreso de importaci\xF3n" } });
+    progress.hidden = true;
+    const status = panel.createDiv({ cls: "hamlog-import-status", attr: { role: "status", "aria-live": "polite" } });
+    const setBusy = (b) => {
+      this.busy = b;
+      this.importing = b;
+      file.disabled = b;
+      path.disabled = b;
+      read.disabled = b;
+      exact.disabled = b;
+      possible.disabled = b;
+      run.disabled = b || !preview;
+    };
+    const load = async (get) => {
+      if (this.busy) return;
+      preview = void 0;
+      setBusy(true);
+      progress.hidden = true;
+      status.setText("");
+      summary.setText("Leyendo archivo\u2026");
       try {
-        const previous = new Set((await this.plugin.store.list()).result.map((r) => duplicateKey(r.q.fields)));
-        for (const f of parsed.records) {
-          if (checkbox.checked && previous.has(duplicateKey(f))) {
-            omitted++;
-            continue;
-          }
-          await this.plugin.store.save({ id: uid(), fields: f });
-          previous.add(duplicateKey(f));
-          added++;
-        }
+        preview = await get();
+        summary.setText(preview.name + " \xB7 " + preview.records.length + " QSO" + (preview.first ? " \xB7 " + displayDate(preview.first) + " a " + displayDate(preview.last) : "") + (preview.invalidDates ? " \xB7 " + preview.invalidDates + " sin fecha v\xE1lida" : ""));
+      } catch (e) {
+        summary.setText("No se pudo abrir el archivo.");
+        status.setText(String(e));
       } finally {
-        this.importing = false;
-        this.busy = false;
-        await this.reload();
-        new import_obsidian4.Notice("Importados: " + added + " \xB7 Omitidos: " + omitted, 8e3);
+        setBusy(false);
+      }
+    };
+    file.onchange = () => {
+      const chosen = file.files?.[0];
+      if (chosen) void load(async () => previewImport(chosen.name, await (typeof chosen.arrayBuffer === "function" ? chosen.arrayBuffer() : new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => reject(reader.error);
+        reader.readAsArrayBuffer(chosen);
+      }))));
+    };
+    const run = this.btn(panel, "Importar contactos", async () => {
+      const selected = preview;
+      if (!selected) return;
+      setBusy(true);
+      let stats = { total: selected.records.length, processed: 0, added: 0, omitted: 0 };
+      let started = false;
+      try {
+        const latest = await this.plugin.store.list();
+        if (!await ask(this.app, "Importar contactos", "Se encontraron " + selected.records.length + " QSO. Se crear\xE1n archivos independientes. " + (latest.errors.length ? "Advertencia: " + latest.errors.length + " archivos existentes no se pudieron leer; no se podr\xE1n verificar sus duplicados. " : "") + "Los datos originales se conservar\xE1n.", "Importar")) return;
+        started = true;
+        progress.hidden = false;
+        progress.max = stats.total;
+        progress.value = 0;
+        await importRecords(selected.records, latest.result.map((r) => r.q.fields), (q) => this.plugin.store.save(q), { skipExact: exact.checked, skipPossible: possible.checked, progress: (s) => {
+          stats = s;
+          progress.value = s.processed;
+          status.setText(s.processed + " / " + s.total + " \xB7 Importados: " + s.added + " \xB7 Omitidos: " + s.omitted);
+        } });
+        status.setText("Importaci\xF3n finalizada. " + stats.added + " importados \xB7 " + stats.omitted + " omitidos.");
+        new import_obsidian4.Notice(status.textContent || "Importaci\xF3n finalizada", 8e3);
+      } catch (e) {
+        status.setText("Importaci\xF3n interrumpida. " + stats.added + " guardados \xB7 " + stats.omitted + " omitidos \xB7 " + (stats.total - stats.processed) + " pendientes. " + String(e) + " Pod\xE9s reintentar con la opci\xF3n de omitir QSO iguales.");
+        new import_obsidian4.Notice("No se pudo completar la importaci\xF3n. Revis\xE1 el detalle.", 8e3);
+      } finally {
+        try {
+          if (started) {
+            const r = await this.plugin.store.list();
+            this.rows = r.result;
+            this.errors = r.errors;
+          }
+        } catch (e) {
+          status.appendText(" No se pudo actualizar el \xEDndice: " + String(e));
+        } finally {
+          setBusy(false);
+        }
       }
     }, true);
+    run.disabled = true;
     this.body.createEl("h3", { text: "Exportar libro completo" });
     this.body.createEl("p", { text: "Los archivos se crean dentro de " + EXPORT_ROOT + ", en tu b\xF3veda." });
     for (const [ext, fn] of [["adi", writeAdi], ["csv", writeCsv]]) this.btn(this.body, "Exportar " + ext.toUpperCase(), async () => {
@@ -1761,9 +1878,9 @@ var HamView = class extends import_obsidian4.ItemView {
       if (latest.errors.length && !await ask(this.app, "Exportaci\xF3n parcial", "Hay archivos ilegibles que no se incluir\xE1n. \xBFContinuar?", "Exportar")) return;
       const records = filterRecords(latest.result.map((r) => r.q), {}).map((q) => q.fields);
       await this.plugin.store.folder(EXPORT_ROOT);
-      const path = EXPORT_ROOT + "/hamlog-" + (/* @__PURE__ */ new Date()).toISOString().replace(/[:.]/g, "-") + "-" + uid().slice(0, 8) + "." + ext;
-      await this.app.vault.create(path, fn(records));
-      new import_obsidian4.Notice("Exportado: " + path, 8e3);
+      const path2 = EXPORT_ROOT + "/hamlog-" + (/* @__PURE__ */ new Date()).toISOString().replace(/[:.]/g, "-") + "-" + uid().slice(0, 8) + "." + ext;
+      await this.app.vault.create(path2, fn(records));
+      new import_obsidian4.Notice("Exportado: " + path2, 8e3);
     });
   }
   profiles() {

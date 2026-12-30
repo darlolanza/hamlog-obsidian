@@ -1,5 +1,10 @@
 # Cambios
 
+## 0.1.4
+- Selector sin filtro MIME y extensiones ADI/ADIF/CSV en mayúsculas o minúsculas; alternativa por ruta de bóveda.
+- Vista previa, progreso y resultado persistente; reintento seguro tras fallo parcial.
+- Omisión de QSO idénticos por defecto, duplicados posibles opcionales; soporte de codificaciones antiguas y UUID compatible.
+
 ## 0.1.3
 - Pestaña nativa de ajustes de HamLog, compartida con el botón Directorios.
 - Guardar y conectar QRZ, estado de sesión y prueba de indicativo con datos reales de la respuesta XML.

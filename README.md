@@ -1,4 +1,4 @@
-# HamLog para Obsidian · v0.1.3
+# HamLog para Obsidian · v0.1.4
 
 Libro de guardia offline, en español argentino, para escritorio y Android. Interfaz propia, no replica Log4OM. El registro funciona sin cuenta, Internet ni CAT; los directorios en línea son opcionales.
 
@@ -17,14 +17,14 @@ En Android, se copia la misma carpeta dentro de la bóveda local. Si el gestor d
 - Borrador local automático; edición y eliminación con papelera de Obsidian.
 - Libros con búsqueda de texto, filtros y paginación de 50 contactos.
 - Advertencia de posible duplicado: indicativo, estación propia, banda, modo, submodo, fecha y minuto UTC.
-- Importación ADI/ADIF y CSV con encabezados ADIF; opción explícita para omitir duplicados. Exportación completa en ambos formatos dentro de la bóveda.
+- Importación ADI/ADIF y CSV con encabezados ADIF; vista previa, progreso y omisión de duplicados exactos por defecto. Exportación completa en ambos formatos dentro de la bóveda.
 - Perfiles reutilizables de ubicación, equipo, antena y potencia; estadísticas básicas.
 - CSS adaptable, colores azul y naranja, herencia del tema Obsidian.
 
 ## Datos y privacidad
 Cada QSO nuevo se guarda como Markdown en `500_HamRadio/01_qso/AAAA/MM/<uuid>.md` (fecha UTC). Los registros importados sin fecha válida se guardan en `sin_fecha`. El nombre estable se mantiene al editar contactos, incluso si se corrige la fecha. Las exportaciones se guardan en `500_HamRadio/06_exportaciones`. Los valores ADIF viven en un mapa YAML `fields`, con valor textual e indicador de tipo opcional. El ID estable no depende de indicativos y evita colisiones. El cuerpo Markdown existente se conserva al editar. El borrador y los perfiles residen en la configuración local del plugin (`data.json`); no se incluyen en este repositorio. Hacé backup de ambas ubicaciones. El perfil predeterminado se aplica a nuevos formularios; también puede aplicarse manualmente al borrador abierto.
 
-Los campos desconocidos de **registros QSO** se conservan, incluida su longitud lógica e indicador de tipo. La cabecera ADIF de origen, el orden textual, los espacios entre etiquetas y la codificación original no se reproducen byte a byte; se genera nueva cabecera. CSV utiliza columnas ADIF, UTF-8 y comillas estándar; no conserva indicadores de tipo y neutraliza valores que podrían ejecutarse como fórmulas en una planilla anteponiendo un apóstrofo. Para un intercambio fiel preferí ADIF. El importador espera ADI de texto, no ADX XML; para archivos de codificación antigua convertí previamente a UTF-8. Campos repetidos dentro de un QSO o sintaxis truncada se rechazan antes de escribir contactos. Un fallo de almacenamiento durante importación puede dejar registros importados hasta ese momento; la notificación muestra cuántos se guardaron. Los originales no se modifican.
+Los campos desconocidos de **registros QSO** se conservan, incluida su longitud lógica e indicador de tipo. La cabecera ADIF de origen, el orden textual, los espacios entre etiquetas y la codificación original no se reproducen byte a byte; se genera nueva cabecera. CSV utiliza columnas ADIF, UTF-8 y comillas estándar; no conserva indicadores de tipo y neutraliza valores que podrían ejecutarse como fórmulas en una planilla anteponiendo un apóstrofo. Para un intercambio fiel preferí ADIF. El importador espera ADI de texto, no ADX XML; acepta UTF-8, UTF-16 con BOM y usa Windows-1252 como alternativa si UTF-8 no es válido. Campos repetidos dentro de un QSO o sintaxis truncada se rechazan antes de escribir contactos. Un fallo de almacenamiento durante importación puede dejar registros importados hasta ese momento; la notificación muestra cuántos se guardaron. Los originales no se modifican.
 
 Los reportes y la banda son sugerencias de registro, no determinan autorización ni planes de banda de transmisión. Para FT4 usá MODE=MFSK, SUBMODE=FT4.
 
@@ -62,3 +62,13 @@ Al abrir HamLog se crean las seis carpetas de `500_HamRadio` y se trasladan los 
 ## v0.1.3 — Ajustes de HamLog
 
 En Obsidian abrí Ajustes → Plugins de la comunidad → HamLog (opciones del plugin), o el comando HamLog: Configurar directorios QRZ y HamQTH. También está disponible el botón Directorios en Nuevo QSO. Ingresá tu usuario y contraseña de QRZ, elegí si querés recordar en el dispositivo y presioná Guardar y conectar. La prueba informa si se obtuvo una sesión XML y si el acceso es limitado; Probar búsqueda muestra exactamente qué datos devolvió QRZ, sin guardar un QSO. No usa cookies del navegador ni extrae páginas web autenticadas. QRZ gratuito no garantiza campos completos. En Obsidian compatible, SecretStorage almacena las credenciales por dispositivo; si no está disponible se conservan solamente en memoria de la sesión. El usuario puede desconectar cada proveedor por separado.
+
+## v0.1.4 — Importación de archivos
+
+1. Abrí **Importar / exportar** y elegí el archivo ADI, ADIF o CSV desde el selector; también reconoce extensiones en mayúsculas.
+2. Si Android no permite elegirlo, copiá el archivo a la bóveda (por ejemplo, en `500_HamRadio/06_exportaciones/`), ingresá su ruta relativa y presioná **Leer desde la bóveda**.
+3. Revisá el nombre, cantidad de QSO y rango de fechas; presioná **Importar contactos** y confirmá.
+4. La barra muestra procesados, importados y omitidos. Por defecto se omiten registros con todos sus campos y tipos idénticos; la opción adicional por minuto puede omitir QSO distintos.
+5. Si hubo un fallo, corregilo y reintentá con la omisión de QSO iguales activa. Los registros guardados se mantienen; no se sobrescribe ninguno. La importación no corrige los campos históricos, incluso si contradicen la validación del formulario.
+
+No se incluyen logs privados en el repositorio. Se verificó el flujo con pruebas sintéticas; la prueba del selector en Obsidian Android requiere un dispositivo real.
