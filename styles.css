@@ -1,0 +1,33 @@
+.hamlog { --ham-blue:#536dca; --ham-orange:#e97b30; max-width:1150px; margin:auto; padding:clamp(12px,3vw,28px); color:var(--text-normal); font-family:var(--font-interface); }
+.hamlog *, .hamlog *::before, .hamlog *::after {box-sizing:border-box;}
+.hamlog h2,.hamlog h3 {margin:0 0 8px;font-weight:700;line-height:1.2;}
+.hamlog h2{font-size:clamp(26px,5vw,38px);letter-spacing:-.04em}
+.hamlog h3{font-size:17px;margin-top:14px}
+.hamlog-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:20px}
+.hamlog-muted{color:var(--text-muted);font-size:var(--font-ui-small);line-height:1.5;overflow-wrap:anywhere}
+.hamlog-nav{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:20px;padding:6px;background:var(--background-secondary);border-radius:12px}
+.hamlog button{min-height:42px;border-radius:8px;white-space:normal;height:auto;line-height:1.2;padding:8px 12px;cursor:pointer}
+.hamlog button.mod-cta,.hamlog button.is-active{background:var(--ham-blue);color:white;font-weight:600}
+.hamlog button.mod-cta:hover,.hamlog button.is-active:hover{background:#4059ad}
+.hamlog button:focus-visible,.hamlog input:focus-visible,.hamlog select:focus-visible,.hamlog textarea:focus-visible{outline:2px solid var(--ham-orange);outline-offset:2px}
+.hamlog-bento,.hamlog-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:12px 0}
+.hamlog-card{min-width:0;background:var(--background-secondary);border:1px solid var(--background-modifier-border);border-radius:14px;padding:16px;margin-bottom:10px}
+.hamlog-bento .hamlog-card{margin:0}
+.hamlog-wide{grid-column:1/-1}
+.hamlog-number{font-weight:750;font-size:32px;letter-spacing:-.03em;color:var(--text-normal);font-variant-numeric:tabular-nums}
+.hamlog-bento .hamlog-card:first-child{border-top:3px solid var(--ham-orange)}
+.hamlog-bar-row{display:grid;grid-template-columns:72px minmax(0,1fr) 40px;align-items:center;gap:8px;margin:9px 0;font-size:13px}
+.hamlog-track{background:var(--background-modifier-border);height:10px;overflow:hidden;border-radius:6px}
+.hamlog-bar{background:var(--ham-blue);height:100%;border-radius:6px}
+.hamlog-field{display:flex;flex-direction:column;gap:5px;min-width:0;font-size:var(--font-ui-small);font-weight:600;margin:5px 0}
+.hamlog input:not([type=checkbox]),.hamlog select,.hamlog textarea{width:100%;min-width:0;max-width:100%;min-height:44px;padding:8px 10px;border-radius:8px;font-size:16px}
+.hamlog textarea{min-height:90px;resize:vertical}
+.hamlog-record{display:flex;align-items:center;justify-content:space-between;gap:12px;border-bottom:1px solid var(--background-modifier-border);padding:12px 0;overflow-wrap:anywhere}
+.hamlog-call{font:700 20px var(--font-monospace);letter-spacing:.02em}
+.hamlog-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0}
+.hamlog details{padding:12px 0;border-bottom:1px solid var(--background-modifier-border)}
+.hamlog summary{cursor:pointer;font-weight:600;min-height:36px}
+.hamlog-warning{border-left:3px solid var(--ham-orange);background:var(--background-secondary);padding:12px;margin:10px 0}
+.hamlog-body{padding-bottom:max(28px,env(safe-area-inset-bottom))}
+@media(max-width:540px){.hamlog{padding:12px}.hamlog-head{align-items:flex-start}.hamlog-head button{max-width:140px}.hamlog-nav{gap:4px}.hamlog-nav button{flex:1 1 auto;font-size:13px;min-height:44px}.hamlog-form{gap:8px}.hamlog-record{align-items:flex-start;flex-direction:column;gap:4px}.hamlog-record .hamlog-actions{margin:0}.hamlog-card{padding:12px}.hamlog-number{font-size:26px}}
+@media(max-width:340px){.hamlog-form{grid-template-columns:1fr}}

@@ -1,0 +1,12 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {parseAdi,writeAdi,parseCsv,writeCsv,validate,bandFor,possibleDuplicate,filterRecords,utcNow,Fields} from "../src/core";
+const sample:Fields={CALL:{value:"XX1TEST"},QSO_DATE:{value:"20261229"},TIME_ON:{value:"013045"},BAND:{value:"20m"},MODE:{value:"SSB"},SUBMODE:{value:"USB"},FREQ:{value:"14.250"},APP_VENDOR_UNKNOWN:{value:"Ángulo <EOR> 📻",type:"I"},RST_SENT:{value:"59"},CQZ:{value:"01"}};
+test("ADIF conserva campos privados, tipos, ceros, Unicode y etiquetas dentro del valor",()=>{const out=parseAdi(writeAdi([sample]));assert.deepEqual({...out.records[0]},sample);});
+test("ADIF reconoce cabecera y etiquetas minúsculas",()=>{const r=parseAdi("test\n<adif_ver:5>3.1.8<eoh>\n<call:3>ABC<eor>");assert.equal(r.header.ADIF_VER.value,"3.1.8");assert.equal(r.records[0].CALL.value,"ABC");});
+test("ADIF rechaza registros truncados y campos repetidos",()=>{for(const s of ["<CALL:8>ABC","<CALL:3>ABC","<CALL:3>ABC<CALL:3>DEF<EOR>","<CALL:Z>ABC<EOR>"])assert.throws(()=>parseAdi(s));});
+test("CSV conserva comas, saltos y comillas",()=>{const f:Fields={...sample,COMMENT:{value:'hola, "radio"\nsegunda línea'}};const r=parseCsv(writeCsv([f]))[0];assert.equal(r.COMMENT.value,f.COMMENT.value);assert.equal(r.CQZ.value,"01");assert.equal(r.APP_VENDOR_UNKNOWN.value,f.APP_VENDOR_UNKNOWN.value);});
+test("CSV evita ejecución de fórmulas y rechaza columnas inconsistentes",()=>{assert.match(writeCsv([{CALL:{value:"=1+1"}}]),/"'=1\+1"/);assert.throws(()=>parseCsv("CALL,QSO_DATE\nA"));});
+test("validación UTC, banda y frecuencia",()=>{assert.deepEqual(validate(sample),[]);assert.ok(validate({...sample,QSO_DATE:{value:"20260230"}}).length);assert.ok(validate({...sample,TIME_ON:{value:"240000"}}).length);assert.ok(validate({...sample,FREQ:{value:"7.1"}}).length);assert.equal(bandFor("145.5"),"2m");assert.equal(bandFor("14.250"),"20m");assert.equal(bandFor("99"),"");});
+test("duplicados por minuto y filtro",()=>{assert.ok(possibleDuplicate(sample,{...sample,TIME_ON:{value:"013059"}}));assert.ok(!possibleDuplicate(sample,{...sample,BAND:{value:"40m"}}));assert.equal(filterRecords([{id:"1",fields:sample}],{query:"xx1",band:"20m"}).length,1);assert.equal(filterRecords([{id:"1",fields:sample}],{from:"20261230"}).length,0);});
+test("hora UTC independiente de huso horario",()=>{assert.equal(utcNow(new Date("2026-12-29T23:00:00-03:00")).QSO_DATE.value,"20261230");});
