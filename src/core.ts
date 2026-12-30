@@ -14,8 +14,8 @@ export function validDate(s:string){if(!/^\d{8}$/.test(s))return false;const iso
 export const validTime=(s:string)=>/^([01]\d|2[0-3])[0-5]\d([0-5]\d)?$/.test(s);
 export function validate(f:Fields):string[]{
  const e:string[]=[];if(!/^[A-Z0-9/]{3,30}$/i.test(val(f,"CALL")))e.push("Indicativo inválido.");
- if(!validDate(val(f,"QSO_DATE")))e.push("Fecha UTC inválida (AAAAMMDD).");
- if(!validTime(val(f,"TIME_ON")))e.push("Hora UTC inválida (HHMM o HHMMSS).");
+ if(!validDate(val(f,"QSO_DATE")))e.push("Fecha UTC inválida (AAAA/MM/DD).");
+ if(!validTime(val(f,"TIME_ON")))e.push("Hora UTC inválida (HH:MM o HH:MM:SS).");
  if(!val(f,"MODE"))e.push("Seleccioná un modo.");
  if(!val(f,"BAND"))e.push("Seleccioná una banda.");
  for(const k of ["FREQ","FREQ_RX","TX_PWR"])if(val(f,k)&&(!/^\d+(\.\d+)?$/.test(val(f,k))||Number(val(f,k))<=0))e.push(k+" debe ser un número positivo.");

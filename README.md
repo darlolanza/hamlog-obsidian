@@ -1,6 +1,6 @@
-# HamLog para Obsidian · v0.1.0
+# HamLog para Obsidian · v0.1.1
 
-Libro de guardia offline, en español argentino, para escritorio y Android. Interfaz propia, no replica Log4OM. No requiere cuenta, Internet, CAT ni servicios externos.
+Libro de guardia offline, en español argentino, para escritorio y Android. Interfaz propia, no replica Log4OM. El registro funciona sin cuenta, Internet ni CAT; los directorios en línea son opcionales.
 
 ## Instalar manualmente
 
@@ -38,3 +38,19 @@ npm run build
 Los archivos compilados se incluyen para instalación manual. Las pruebas automáticas cubren el núcleo de datos; la verificación real en Obsidian PC/Android y con exportación real de Log4OM está pendiente. Ver [plan de pruebas](docs/VALIDACION.md).
 
 Referencias: [ADIF](https://adif.org/318/ADIF_318.htm), [Obsidian developer docs](https://docs.obsidian.md/).
+
+## Novedades v0.1.1
+
+- Fecha y hora UTC con separadores visuales (AAAA/MM/DD, HH:MM:SS; ADIF sigue sin separadores).
+- Memoria de frecuencia, banda, modo y submodo después de guardar un QSO nuevo; los datos del corresponsal no se copian. Si se actualiza desde v0.1.0, se propone la radio del último contacto cronológico. Se respeta un borrador existente.
+- Selección de modos/submodos ADIF 3.1.8. Modos antiguos importados se preservan mientras no se cambien. RST sugerido según el modo; señales digitales como FT8 quedan vacías para introducir el reporte real.
+- Formulario responsive con indicativo completo, pares de campos alineados, y fuente de los datos sugeridos.
+- **Directorios**, dentro del formulario: consulta opcional a QRZ XML (cuenta gratuita: limitada y orientada a pruebas; no garantiza nombre ni locator), HamQTH API v2 (cuenta gratuita y clave API), historial y DXCC. Se envía el indicativo a los proveedores habilitados; el interruptor permite usar el plugin offline. Sin cuenta HamQTH, únicamente su endpoint DXCC público puede devolver entidad y zonas. QRZ tiene un enlace a la ficha web.
+- Contraseñas y clave API solo en memoria por defecto; si se elige recordar, se usa SecretStorage local de Obsidian (cuando está disponible, desde 1.11.4), nunca `data.json` ni el repositorio. En versiones antiguas se vuelven a ingresar por sesión. Para QRZ no se contrata ningún servicio; el acceso de no suscriptores es experimental. No se extrae HTML.
+- Autocompletado prioritario QRZ → HamQTH → historial exacto → DXCC HamQTH → prefijos locales. No se sobrescriben entradas manuales, y las sugerencias previas se retiran al cambiar de indicativo. Si una ficha corresponde a un indicativo base distinto, se avisa sin sustituir el indicativo registrado. Los datos del directorio son los de la estación habitual, no necesariamente de la ubicación real del contacto.
+
+### Configurar HamQTH sin costo
+
+Registrá una cuenta gratuita en https://www.hamqth.com/ y creá una API key en «Modify profile → Account & privacy → Apps and API keys». Pegala dentro de HamLog → Nuevo QSO → Directorios. No pegues claves en GitHub. Si no querés crear cuenta, el historial y la base DXCC funcionan sin credenciales. El botón Buscar vuelve a consultar el indicativo ingresado.
+
+Documentación: https://docs.qrz.com/development/xml-spec/ · https://www.hamqth.com/developers · https://docs.obsidian.md/plugins/guides/secret-storage · [base DXCC y licencia](docs/third-party/DXCC.md).

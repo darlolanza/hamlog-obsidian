@@ -1,0 +1,21 @@
+import {Fields, val, put, utcNow} from "./core";
+// ADIF 3.1.8, active modes only. An existing imported legacy value is preserved until the operator changes it.
+export const submodes: Record<string,string[]> = {
+ AM:[], ARDOP:[], ATV:[], CHIP:["CHIP64","CHIP128"], CLO:[], CONTESTI:[], CW:["PCW"],
+ DIGITALVOICE:["C4FM","DMR","DSTAR","FREEDV","M17"], DOMINO:["DOM-M","DOM4","DOM5","DOM8","DOM11","DOM16","DOM22","DOM44","DOM88","DOMINOEX","DOMINOF"],
+ DYNAMIC:["FREEDATA","VARA HF","VARA SATELLITE","VARA FM 1200","VARA FM 9600"], FAX:[], FM:[], FSK441:[], FSK:["SCAMP_FAST","SCAMP_SLOW","SCAMP_VSLOW"], FT8:[],
+ HELL:["FMHELL","FSKH105","FSKH245","FSKHELL","HELL80","HELLX5","HELLX9","HFSK","PSKHELL","SLOWHELL"], ISCAT:["ISCAT-A","ISCAT-B"], JT4:["JT4A","JT4B","JT4C","JT4D","JT4E","JT4F","JT4G"], JT6M:[], JT9:["JT9-1","JT9-2","JT9-5","JT9-10","JT9-30","JT9A","JT9B","JT9C","JT9D","JT9E","JT9E FAST","JT9F","JT9F FAST","JT9G","JT9G FAST","JT9H","JT9H FAST"], JT44:[], JT65:["JT65A","JT65B","JT65B2","JT65C","JT65C2"],
+ MFSK:["FSQCALL","FST4","FST4W","FT2","FT4","JS8","JTMS","JTTY","MFSK4","MFSK8","MFSK11","MFSK16","MFSK22","MFSK31","MFSK32","MFSK64","MFSK64L","MFSK128","MFSK128L","Q65"], MSK144:[], MTONE:["SCAMP_OO","SCAMP_OO_SLW"], MT63:[], OFDM:["RIBBIT_PIX","RIBBIT_SMS"], OLIVIA:["OLIVIA 4/125","OLIVIA 4/250","OLIVIA 8/250","OLIVIA 8/500","OLIVIA 16/500","OLIVIA 16/1000","OLIVIA 32/1000"], OPERA:["OPERA-BEACON","OPERA-QSO"], PAC:["PAC2","PAC3","PAC4"], PAX:["PAX2"], PKT:[],
+ PSK:"8PSK125,8PSK125F,8PSK125FL,8PSK250,8PSK250F,8PSK250FL,8PSK500,8PSK500F,8PSK1000,8PSK1000F,8PSK1200F,FSK31,PSK10,PSK31,PSK63,PSK63F,PSK63RC4,PSK63RC5,PSK63RC10,PSK63RC20,PSK63RC32,PSK125,PSK125C12,PSK125R,PSK125RC10,PSK125RC12,PSK125RC16,PSK125RC4,PSK125RC5,PSK250,PSK250C6,PSK250R,PSK250RC2,PSK250RC3,PSK250RC5,PSK250RC6,PSK250RC7,PSK500,PSK500C2,PSK500C4,PSK500R,PSK500RC2,PSK500RC3,PSK500RC4,PSK800C2,PSK800RC2,PSK1000,PSK1000C2,PSK1000R,PSK1000RC2,PSKAM10,PSKAM31,PSKAM50,PSKFEC31,QPSK31,QPSK63,QPSK125,QPSK250,QPSK500,SIM31".split(","),
+ PSK2K:[], Q15:[], QRA64:["QRA64A","QRA64B","QRA64C","QRA64D","QRA64E"], ROS:["ROS-EME","ROS-HF","ROS-MF"], RTTY:["ASCI"], RTTYM:[], SSB:["LSB","USB"], SSTV:[], T10:[], THOR:["THOR-M","THOR4","THOR5","THOR8","THOR11","THOR16","THOR22","THOR25X4","THOR50X1","THOR50X2","THOR100"], THRB:["THRBX","THRBX1","THRBX2","THRBX4","THROB1","THROB2","THROB4"], TOR:["AMTORFEC","GTOR","NAVTEX","SITORB"], V4:[], VOI:[], WINMOR:[], WSPR:[]
+};
+export const modes=Object.keys(submodes).sort((a,b)=>{const common=["SSB","FM","CW","AM","FT8","MFSK","RTTY","DIGITALVOICE"];const rank=(x:string)=>common.includes(x)?common.indexOf(x):99;return rank(a)-rank(b)||a.localeCompare(b);});
+export const dateKeys=["QSO_DATE","QSO_DATE_OFF","QSLSDATE","QSLRDATE"];
+export const timeKeys=["TIME_ON","TIME_OFF"];
+export function displayDate(s:string){return /^\d{8}$/.test(s)?s.replace(/^(\d{4})(\d{2})(\d{2})$/,"$1/$2/$3"):s;}
+export function displayTime(s:string){return /^\d{4}(\d{2})?$/.test(s)?s.match(/.{2}/g)!.join(":"):s;}
+export function displayValue(k:string,s:string){return dateKeys.includes(k)?displayDate(s):timeKeys.includes(k)?displayTime(s):s;}
+export function inputValue(k:string,s:string){return dateKeys.includes(k)?s.replace(/[/\-]/g,""):timeKeys.includes(k)?s.replace(/:/g,""):s;}
+export const defaultReport=(mode:string)=>["SSB","FM","AM","DIGITALVOICE","ATV","SSTV","VOI"].includes(mode)?"59":["CW","RTTY","PSK","HELL","OLIVIA","TOR"].includes(mode)?"599":"";
+export function radioMemory(f:Fields):Fields {const out:Fields={};for(const k of ["BAND","FREQ","MODE","SUBMODE"])if(val(f,k))put(out,k,val(f,k));const mode=val(out,"MODE");if(mode==="DSTAR"||mode==="C4FM"||mode==="DMR"){put(out,"MODE","DIGITALVOICE");put(out,"SUBMODE",mode);}else if(mode==="FT4"){put(out,"MODE","MFSK");put(out,"SUBMODE","FT4");}else if(mode&&!modes.includes(mode)){delete out.MODE;delete out.SUBMODE;}if(!submodes[val(out,"MODE")]?.includes(val(out,"SUBMODE")))delete out.SUBMODE;return out;}
+export function newQso(profile:Fields,last:Fields,d=new Date()):Fields {const f:Fields={...profile,...radioMemory(last),...utcNow(d)};if(!val(f,"MODE"))put(f,"MODE","SSB");const rst=defaultReport(val(f,"MODE"));put(f,"RST_SENT",rst);put(f,"RST_RCVD",rst);return f;}

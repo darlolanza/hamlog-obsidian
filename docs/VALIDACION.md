@@ -20,3 +20,11 @@ Ejecutar npm test y npm run build. Casos: roundtrip ADIF con campos desconocidos
 
 ## Fuera del alcance
 CAT, WSJT-X, consultas QRZ, LoTW/eQSL (solo se guardan estados), diplomas y mapas. No se han desarrollado integraciones externas.
+
+## 0.1.1
+- Automatizada: 15 casos (núcleo anterior más formatos UTC, memoria, submodos, RST, prefijos, mapeo de directorios, prioridad, preservación de edición manual e historial).
+- Pendiente en dispositivos reales: instalar sobre 0.1.0, preservar data.json y QSO; abrir nuevo formulario en Android/escritorio, temas claro/oscuro, comprobar alineación con teclado, guardar un contacto y reiniciar; confirmar frecuencia/banda/modo/submodo y nueva fecha UTC.
+- Probar cuenta gratuita QRZ: configurar en Directorios, buscar un indicativo conocido, comprobar exactamente qué campos devuelve; no hay garantía de acceso completo. No se han realizado consultas autenticadas reales ni se dispone de credenciales del usuario.
+- Probar HamQTH con clave gratuita y verificar respuesta desde Obsidian; probar sin clave, con Internet desconectado, con indicativo portable, al cambiar de indicativo durante una petición y al editar manualmente un campo antes de recibir la respuesta.
+- Verificar SecretStorage en Obsidian >=1.11.4: recordar por dispositivo, reiniciar, comprobar que la bóveda no contiene credenciales y borrar. Verificar fallback en versiones anteriores.
+- Ejecución del workflow de distribución por el propietario y reinicio de Obsidian quedan pendientes.
