@@ -704,7 +704,27 @@ var Directory = class {
 
 // src/store.ts
 var import_obsidian2 = require("obsidian");
-var ROOT = "HamLog";
+
+// src/paths.ts
+var ROOT = "500_HamRadio";
+var QSO_ROOT = ROOT + "/01_qso";
+var EXPORT_ROOT = ROOT + "/06_exportaciones";
+var LEGACY_QSO = "HamLog/QSO";
+var LEGACY_EXPORT = "HamLog/Exportaciones";
+var FOLDERS = ["01_qso", "02_estacion", "03_qsl", "04_diplomas", "05_adjuntos", "06_exportaciones"].map((x) => ROOT + "/" + x);
+function dateFolder(fields) {
+  const d = val(fields, "QSO_DATE");
+  return validDate(d) ? QSO_ROOT + "/" + d.slice(0, 4) + "/" + d.slice(4, 6) : QSO_ROOT + "/sin_fecha";
+}
+function isQsoPath(path) {
+  return path.startsWith(QSO_ROOT + "/") || path.startsWith(LEGACY_QSO + "/");
+}
+function qsoPath(fields, id) {
+  if (!/^[A-Za-z0-9_-]+$/.test(id)) throw Error("ID de QSO inv\xE1lido");
+  return dateFolder(fields) + "/" + id + ".md";
+}
+
+// src/store.ts
 function decode(text) {
   const m = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(text);
   if (!m) return null;
@@ -733,15 +753,86 @@ var Store = class {
       }
     }
   }
+  async migrateLegacy() {
+    if (this.migration) return this.migration;
+    const task = this.moveLegacy();
+    this.migration = task;
+    try {
+      return await task;
+    } finally {
+      this.migration = void 0;
+    }
+  }
+  async moveLegacy() {
+    const moved = { moved: 0, exports: 0, pending: [] };
+    for (const folder of FOLDERS) await this.folder(folder);
+    const seen = /* @__PURE__ */ new Set();
+    for (const file of this.app.vault.getMarkdownFiles().filter((f) => f.path.startsWith(QSO_ROOT + "/"))) {
+      try {
+        const q = decode(await this.app.vault.read(file));
+        if (q) seen.add(q.id);
+      } catch {
+      }
+    }
+    for (const file of this.app.vault.getMarkdownFiles().filter((f) => f.path.startsWith(LEGACY_QSO + "/"))) {
+      const old = file.path;
+      try {
+        const q = decode(await this.app.vault.read(file));
+        if (!q || seen.has(q.id)) {
+          moved.pending.push(old);
+          continue;
+        }
+        const folder = dateFolder(q.fields);
+        const target = (0, import_obsidian2.normalizePath)(folder + "/" + file.name);
+        await this.folder(folder);
+        if (this.app.vault.getAbstractFileByPath(target)) {
+          moved.pending.push(old);
+          continue;
+        }
+        await this.app.fileManager.renameFile(file, target);
+        seen.add(q.id);
+        moved.moved++;
+      } catch {
+        moved.pending.push(old);
+      }
+    }
+    for (const file of this.app.vault.getFiles().filter((f) => f.path.startsWith(LEGACY_EXPORT + "/") && /\.(adi|adif|csv)$/i.test(f.name))) {
+      const old = file.path;
+      const target = (0, import_obsidian2.normalizePath)(EXPORT_ROOT + "/" + file.name);
+      try {
+        if (this.app.vault.getAbstractFileByPath(target)) {
+          moved.pending.push(old);
+          continue;
+        }
+        await this.app.fileManager.renameFile(file, target);
+        moved.exports++;
+      } catch {
+        moved.pending.push(old);
+      }
+    }
+    return moved;
+  }
   async list() {
     const result = [];
     const errors = [];
-    for (const file of this.app.vault.getMarkdownFiles().filter((f) => f.path.startsWith(ROOT + "/QSO/"))) {
+    const seen = /* @__PURE__ */ new Map();
+    const files = this.app.vault.getMarkdownFiles().filter((f) => isQsoPath(f.path)).sort((a, b) => Number(b.path.startsWith(QSO_ROOT + "/")) - Number(a.path.startsWith(QSO_ROOT + "/")));
+    for (const file of files) {
       try {
         const raw = await this.app.vault.read(file);
         const q = decode(raw);
-        if (q) result.push({ q, file, raw });
-        else errors.push(file.path);
+        if (!q) {
+          errors.push(file.path);
+          continue;
+        }
+        const prior = seen.get(q.id);
+        if (prior) {
+          if (prior.raw !== raw) errors.push(file.path + " (ID duplicado con contenido distinto)");
+          continue;
+        }
+        const entry = { q, file, raw };
+        seen.set(q.id, entry);
+        result.push(entry);
       } catch {
         errors.push(file.path);
       }
@@ -749,7 +840,6 @@ var Store = class {
     return { result, errors };
   }
   async save(q, original) {
-    const path = (0, import_obsidian2.normalizePath)(ROOT + "/QSO/" + q.id + ".md");
     if (original) {
       await this.app.vault.process(original.file, (current) => {
         if (current !== original.raw) throw Error("El registro cambi\xF3 en la b\xF3veda. Volv\xE9 a abrirlo antes de editar.");
@@ -757,8 +847,8 @@ var Store = class {
         return encode(q) + body;
       });
     } else {
-      await this.folder(ROOT + "/QSO");
-      await this.app.vault.create(path, encode(q));
+      await this.folder(dateFolder(q.fields));
+      await this.app.vault.create((0, import_obsidian2.normalizePath)(qsoPath(q.fields, q.id)), encode(q));
     }
   }
   async delete(file) {
@@ -865,6 +955,12 @@ var HamView = class extends import_obsidian3.ItemView {
   async onOpen() {
     this.fields = clone(this.plugin.data.draft || this.fresh());
     this.owned = clone(this.plugin.data.draftSources || {});
+    try {
+      const m = await this.plugin.store.migrateLegacy();
+      if (m.moved || m.exports || m.pending.length) new import_obsidian3.Notice("HamLog: " + m.moved + " QSO y " + m.exports + " exportaciones trasladados a " + ROOT + (m.pending.length ? " \xB7 " + m.pending.length + " archivos pendientes, conservados en HamLog." : ""), 8e3);
+    } catch {
+      new import_obsidian3.Notice("No se pudo preparar la nueva carpeta de HamLog. Los archivos anteriores se conservan.", 8e3);
+    }
     await this.reload();
     if (!Object.keys(this.plugin.data.lastRadio).length && this.rows.length) {
       const last = filterRecords(this.rows.map((r) => r.q), {})[0];
@@ -873,7 +969,7 @@ var HamView = class extends import_obsidian3.ItemView {
       await this.plugin.persist();
     }
     for (const event of ["create", "modify", "delete", "rename"]) this.registerEvent(this.app.vault.on(event, (f) => {
-      if (f.path.startsWith(ROOT + "/QSO/") && !this.busy && !this.importing && this.tab !== "nuevo") void this.reload();
+      if (isQsoPath(f.path) && !this.busy && !this.importing && this.tab !== "nuevo") void this.reload();
     }));
   }
   async onClose() {
@@ -1083,7 +1179,7 @@ var HamView = class extends import_obsidian3.ItemView {
       b.toggleClass("is-active", this.tab === id);
     }
     this.body = root.createDiv("hamlog-body");
-    if (this.errors.length) this.body.createDiv({ text: this.errors.length + " archivo(s) de QSO no legibles. Revisalos en " + ROOT + "/QSO.", cls: "hamlog-warning" });
+    if (this.errors.length) this.body.createDiv({ text: this.errors.length + " archivo(s) de QSO no legibles o en conflicto. Revisalos en " + QSO_ROOT + " o HamLog/QSO.", cls: "hamlog-warning" });
     if (this.tab === "nuevo") this.form();
     else if (this.tab === "log") this.log();
     else if (this.tab === "archivos") this.files();
@@ -1430,13 +1526,13 @@ var HamView = class extends import_obsidian3.ItemView {
       }
     }, true);
     this.body.createEl("h3", { text: "Exportar libro completo" });
-    this.body.createEl("p", { text: "Los archivos se crean dentro de HamLog/Exportaciones, en tu b\xF3veda." });
+    this.body.createEl("p", { text: "Los archivos se crean dentro de " + EXPORT_ROOT + ", en tu b\xF3veda." });
     for (const [ext, fn] of [["adi", writeAdi], ["csv", writeCsv]]) this.btn(this.body, "Exportar " + ext.toUpperCase(), async () => {
       const latest = await this.plugin.store.list();
       if (latest.errors.length && !await ask(this.app, "Exportaci\xF3n parcial", "Hay archivos ilegibles que no se incluir\xE1n. \xBFContinuar?", "Exportar")) return;
       const records = filterRecords(latest.result.map((r) => r.q), {}).map((q) => q.fields);
-      await this.plugin.store.folder(ROOT + "/Exportaciones");
-      const path = ROOT + "/Exportaciones/hamlog-" + (/* @__PURE__ */ new Date()).toISOString().replace(/[:.]/g, "-") + "-" + uid().slice(0, 8) + "." + ext;
+      await this.plugin.store.folder(EXPORT_ROOT);
+      const path = EXPORT_ROOT + "/hamlog-" + (/* @__PURE__ */ new Date()).toISOString().replace(/[:.]/g, "-") + "-" + uid().slice(0, 8) + "." + ext;
       await this.app.vault.create(path, fn(records));
       new import_obsidian3.Notice("Exportado: " + path, 8e3);
     });

@@ -28,3 +28,7 @@ CAT, WSJT-X, consultas QRZ, LoTW/eQSL (solo se guardan estados), diplomas y mapa
 - Probar HamQTH con clave gratuita y verificar respuesta desde Obsidian; probar sin clave, con Internet desconectado, con indicativo portable, al cambiar de indicativo durante una petición y al editar manualmente un campo antes de recibir la respuesta.
 - Verificar SecretStorage en Obsidian >=1.11.4: recordar por dispositivo, reiniciar, comprobar que la bóveda no contiene credenciales y borrar. Verificar fallback en versiones anteriores.
 - Ejecución del workflow de distribución por el propietario y reinicio de Obsidian quedan pendientes.
+
+## 0.1.2
+- Pruebas de estructura de rutas y migración con una bóveda simulada: conserva contenido, evita sobreescrituras, conserva archivos ajenos, reejecución sin duplicar y lectura de contactos con conflictos.
+- Validación real pendiente: respaldar y sincronizar una bóveda con QSO previos, abrir HamLog, comprobar ruta nueva y conteos, exportar y volver a abrir en PC y Android. Revisar aviso de conflictos antes de intervenir manualmente.

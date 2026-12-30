@@ -1,5 +1,11 @@
 # Cambios
 
+## 0.1.2
+- Nueva raíz 500_HamRadio y seis carpetas de actividad. QSO nuevos por año y mes UTC.
+- Traslado seguro de archivos históricos, sin sobreescrituras ni eliminación de carpetas anteriores.
+- Lectura de ambas ubicaciones y advertencia ante conflictos; perfiles y borradores se conservan.
+
+
 ## 0.1.1
 - Formulario responsive agrupado y formatos UTC legibles, sin cambios ADIF.
 - Memoria de operación y selección de submodos ADIF.

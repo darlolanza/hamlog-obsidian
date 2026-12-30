@@ -1,4 +1,4 @@
-# HamLog para Obsidian · v0.1.1
+# HamLog para Obsidian · v0.1.2
 
 Libro de guardia offline, en español argentino, para escritorio y Android. Interfaz propia, no replica Log4OM. El registro funciona sin cuenta, Internet ni CAT; los directorios en línea son opcionales.
 
@@ -22,7 +22,7 @@ En Android, se copia la misma carpeta dentro de la bóveda local. Si el gestor d
 - CSS adaptable, colores azul y naranja, herencia del tema Obsidian.
 
 ## Datos y privacidad
-Cada QSO se guarda como Markdown en `HamLog/QSO/<uuid>.md`. Los valores ADIF viven en un mapa YAML `fields`, con valor textual e indicador de tipo opcional. El ID estable no depende de indicativos y evita colisiones. El cuerpo Markdown existente se conserva al editar. El borrador y los perfiles residen en la configuración local del plugin (`data.json`); no se incluyen en este repositorio. Hacé backup de ambas ubicaciones. El perfil predeterminado se aplica a nuevos formularios; también puede aplicarse manualmente al borrador abierto.
+Cada QSO nuevo se guarda como Markdown en `500_HamRadio/01_qso/AAAA/MM/<uuid>.md` (fecha UTC). Los registros importados sin fecha válida se guardan en `sin_fecha`. El nombre estable se mantiene al editar contactos, incluso si se corrige la fecha. Las exportaciones se guardan en `500_HamRadio/06_exportaciones`. Los valores ADIF viven en un mapa YAML `fields`, con valor textual e indicador de tipo opcional. El ID estable no depende de indicativos y evita colisiones. El cuerpo Markdown existente se conserva al editar. El borrador y los perfiles residen en la configuración local del plugin (`data.json`); no se incluyen en este repositorio. Hacé backup de ambas ubicaciones. El perfil predeterminado se aplica a nuevos formularios; también puede aplicarse manualmente al borrador abierto.
 
 Los campos desconocidos de **registros QSO** se conservan, incluida su longitud lógica e indicador de tipo. La cabecera ADIF de origen, el orden textual, los espacios entre etiquetas y la codificación original no se reproducen byte a byte; se genera nueva cabecera. CSV utiliza columnas ADIF, UTF-8 y comillas estándar; no conserva indicadores de tipo y neutraliza valores que podrían ejecutarse como fórmulas en una planilla anteponiendo un apóstrofo. Para un intercambio fiel preferí ADIF. El importador espera ADI de texto, no ADX XML; para archivos de codificación antigua convertí previamente a UTF-8. Campos repetidos dentro de un QSO o sintaxis truncada se rechazan antes de escribir contactos. Un fallo de almacenamiento durante importación puede dejar registros importados hasta ese momento; la notificación muestra cuántos se guardaron. Los originales no se modifican.
 
@@ -54,3 +54,7 @@ Referencias: [ADIF](https://adif.org/318/ADIF_318.htm), [Obsidian developer docs
 Registrá una cuenta gratuita en https://www.hamqth.com/ y creá una API key en «Modify profile → Account & privacy → Apps and API keys». Pegala dentro de HamLog → Nuevo QSO → Directorios. No pegues claves en GitHub. Si no querés crear cuenta, el historial y la base DXCC funcionan sin credenciales. El botón Buscar vuelve a consultar el indicativo ingresado.
 
 Documentación: https://docs.qrz.com/development/xml-spec/ · https://www.hamqth.com/developers · https://docs.obsidian.md/plugins/guides/secret-storage · [base DXCC y licencia](docs/third-party/DXCC.md).
+
+## v0.1.2 — ubicación de datos
+
+Al abrir HamLog se crean las seis carpetas de `500_HamRadio` y se trasladan los Markdown de QSO de `HamLog/QSO` y las exportaciones ADI/ADIF/CSV de `HamLog/Exportaciones`. Se usa el renombrado de archivo de Obsidian; no se reescribe el contenido ni se eliminan carpetas antiguas. Si existe un conflicto de ID o de destino, el original se conserva y se informa. El listado lee también la ruta anterior para no perder acceso a QSO pendientes; los IDs repetidos se muestran una vez, con prioridad al nuevo directorio, y se advierte si difiere el contenido. Revisá las copias antes de eliminar manualmente archivos antiguos. Los perfiles y borradores permanecen en data.json; 02_estacion está reservada a documentación propia. Realizá un backup y sincronizá un dispositivo a la vez durante la primera migración.
