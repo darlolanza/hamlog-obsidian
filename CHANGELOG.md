@@ -1,5 +1,8 @@
 # Cambios
 
+## 0.1.6
+- Ícono de hoja celeste para abrir el Markdown original de cada QSO en una pestaña independiente; botón Eliminar en rojo.
+
 ## 0.1.5
 - Acceso «Ver todos» junto a Últimos contactos en Inicio, abre el libro completo sin filtros y desde la primera página.
 

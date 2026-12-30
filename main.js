@@ -1717,7 +1717,16 @@ var HamView = class extends import_obsidian4.ItemView {
     text.createDiv({ text: val(f, "CALL") || "Sin indicativo", cls: "hamlog-call" });
     text.createDiv({ text: [displayDate(val(f, "QSO_DATE")), displayTime(val(f, "TIME_ON")) + " UTC", val(f, "BAND"), [val(f, "MODE"), val(f, "SUBMODE")].filter(Boolean).join(" / "), val(f, "FREQ") ? val(f, "FREQ") + " MHz" : ""].filter(Boolean).join(" \xB7 "), cls: "hamlog-muted" });
     text.createDiv({ text: [val(f, "NAME"), val(f, "QTH"), val(f, "COUNTRY")].filter(Boolean).join(" \xB7 ") });
-    const actions = card.createDiv("hamlog-actions");
+    const actions = card.createDiv("hamlog-actions hamlog-record-actions");
+    const open = this.btn(actions, "", async () => {
+      const leaf = this.app.workspace.getLeaf("tab");
+      await leaf.openFile(row.file, { active: true });
+      await this.app.workspace.revealLeaf(leaf);
+    });
+    open.addClass("hamlog-open-note");
+    open.setAttribute("aria-label", "Abrir nota original de " + (val(f, "CALL") || "QSO"));
+    open.setAttribute("title", "Abrir nota original");
+    (0, import_obsidian4.setIcon)(open, "file-text");
     this.btn(actions, "Editar", () => {
       this.cancelLookup();
       this.edit = row;
@@ -1727,12 +1736,13 @@ var HamView = class extends import_obsidian4.ItemView {
       this.fields = clone(row.q.fields);
       this.go("nuevo");
     });
-    this.btn(actions, "Eliminar", async () => {
+    const remove = this.btn(actions, "Eliminar", async () => {
       if (await ask(this.app, "Eliminar QSO", "Se enviar\xE1 el registro a la papelera de Obsidian.", "Eliminar")) {
         await this.plugin.store.delete(row.file);
         await this.reload();
       }
     });
+    remove.addClass("hamlog-delete-qso");
   }
   log() {
     this.body.createEl("h3", { text: "Contactos" });

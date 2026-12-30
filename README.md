@@ -1,4 +1,4 @@
-# HamLog para Obsidian · v0.1.5
+# HamLog para Obsidian · v0.1.6
 
 Libro de guardia offline, en español argentino, para escritorio y Android. Interfaz propia, no replica Log4OM. El registro funciona sin cuenta, Internet ni CAT; los directorios en línea son opcionales.
 
@@ -76,3 +76,7 @@ No se incluyen logs privados en el repositorio. Se verificó el flujo con prueba
 ## v0.1.5 — Acceso al libro completo
 
 En Inicio, **Ver todos** junto a Últimos contactos abre el listado completo, sin filtros previos y desde la primera página. Se muestran 50 QSO por página para mantener fluidez en móvil, sin límite total de contactos.
+
+## v0.1.6 — Abrir la nota original
+
+En cada tarjeta de QSO, el ícono celeste de hoja abre el Markdown original en otra pestaña de Obsidian. Editar abre el formulario y Eliminar, destacado en rojo, conserva la confirmación previa. Disponible tanto en Inicio como en Contactos.
