@@ -1,5 +1,11 @@
 # Cambios
 
+## 0.1.3
+- Pestaña nativa de ajustes de HamLog, compartida con el botón Directorios.
+- Guardar y conectar QRZ, estado de sesión y prueba de indicativo con datos reales de la respuesta XML.
+- Desconexión independiente; credenciales locales o en memoria y reintento controlado de sesión.
+
+
 ## 0.1.2
 - Nueva raíz 500_HamRadio y seis carpetas de actividad. QSO nuevos por año y mes UTC.
 - Traslado seguro de archivos históricos, sin sobreescrituras ni eliminación de carpetas anteriores.

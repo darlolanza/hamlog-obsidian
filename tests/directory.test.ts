@@ -1,0 +1,24 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {createRequire} from "node:module";
+import {DOMParser as XmlParser} from "@xmldom/xmldom";
+(globalThis as any).DOMParser=XmlParser;
+const req=createRequire(import.meta.url),mod=req("node:module") as any,load=mod._load;
+type Request={url:string;method?:string;body?:string};
+const requests:Request[]=[];let responses:string[]=[];
+mod._load=function(id:string,...args:any[]){if(id==="obsidian")return {requestUrl:async(p:Request)=>{requests.push(p);if(!responses.length)throw Error("No response");return {status:200,text:responses.shift()};}};return load.call(this,id,...args);};
+const {Directory}=req("../src/directory.ts") as typeof import("../src/directory");
+mod._load=load;
+const wrap=(body:string)=>'<QRZDatabase xmlns="http://xmldata.qrz.com">'+body+'</QRZDatabase>';
+const session=(key:string,sub="non-subscriber")=>"<Session><Key>"+key+"</Key><SubExp>"+sub+"</SubExp></Session>";
+const ready=()=>{requests.length=0;responses=[];const d=new Directory();d.configure("XX0TEST","special+&? password","");return d;};
+test("conexión gratuita por XML, POST codificado y búsqueda reutiliza sesión",async()=>{
+ const d=ready();responses=[wrap(session("FAKE_KEY")),wrap("<Callsign><call>XX0TEST</call><fname>Ejemplo</fname><dxcc>100</dxcc></Callsign>"+session("FAKE_KEY"))];
+ const l=await d.testQrzLogin(true);assert.equal(l.ok,true);assert.equal(l.limited,true);assert.match(l.status,/gratuito limitado/);
+ const r=await d.qrz("XX0TEST");assert.equal(r.suggestion?.fields.NAME.value,"Ejemplo");assert.equal(r.suggestion?.fields.DXCC.value,"100");assert.equal(requests.length,2);
+ assert.equal(requests[0].method,"POST");assert.ok(!requests[0].url.includes("password"));assert.equal(new URLSearchParams(requests[0].body).get("password"),"special+&? password");
+ assert.equal(new URLSearchParams(requests[1].body).get("s"),"FAKE_KEY");assert.equal(new URLSearchParams(requests[1].body).get("callsign"),"XX0TEST");
+});
+test("credenciales rechazadas no se repiten automáticamente",async()=>{const d=ready();responses=[wrap("<Session><Error>Password incorrect</Error></Session>")];const l=await d.testQrzLogin(true);assert.equal(l.ok,false);assert.match(l.status,/contraseña/);await d.qrz("XX0TEST");assert.equal(requests.length,1);});
+test("recuperación de sesión vencida hace un solo reintento",async()=>{const d=ready();responses=[wrap(session("A")),wrap("<Session><Error>Session Timeout</Error></Session>"),wrap(session("B")),wrap("<Callsign><call>XX0TEST</call></Callsign>"+session("B"))];const r=await d.qrz("XX0TEST");assert.ok(r.suggestion);assert.equal(requests.length,4);assert.equal(new URLSearchParams(requests[3].body).get("s"),"B");});
+test("desconectar QRZ no elimina la clave HamQTH",()=>{const d=ready();d.update("","","hqk_"+"a".repeat(64));d.clearQrz();assert.equal(d.qrzConfigured,false);assert.equal(d.hamConfigured,true);assert.equal(d.qrzUsername,"");});

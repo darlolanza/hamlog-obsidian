@@ -32,3 +32,7 @@ CAT, WSJT-X, consultas QRZ, LoTW/eQSL (solo se guardan estados), diplomas y mapa
 ## 0.1.2
 - Pruebas de estructura de rutas y migración con una bóveda simulada: conserva contenido, evita sobreescrituras, conserva archivos ajenos, reejecución sin duplicar y lectura de contactos con conflictos.
 - Validación real pendiente: respaldar y sincronizar una bóveda con QSO previos, abrir HamLog, comprobar ruta nueva y conteos, exportar y volver a abrir en PC y Android. Revisar aviso de conflictos antes de intervenir manualmente.
+
+## 0.1.3
+- Pruebas de QRZ con respuestas XML simuladas: inicio de sesión limitado, codificación POST, reutilización y expiración de sesión, credencial rechazada sin reintentos automáticos y desconexión independiente.
+- Pendiente en Obsidian PC/Android: comprobar que aparece el panel de ajustes, ingresar credenciales en el propio dispositivo y realizar una conexión y búsqueda auténticas. No se usaron credenciales reales ni se verificó el contenido devuelto por una cuenta real.

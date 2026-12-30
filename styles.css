@@ -65,3 +65,26 @@
 .hamlog-body>.hamlog-actions:last-child{padding-bottom:12px}
 @container (max-width:520px){.hamlog-section,.hamlog-contact-panel{padding:10px}.hamlog-section .hamlog-form{gap:10px 8px}.hamlog-field-label{font-size:12px;min-height:30px;align-content:start}.hamlog-call-row .hamlog-field-label{min-height:18px}.hamlog-field input,.hamlog-field select{padding:7px 8px;font-size:16px}.hamlog-source{flex-basis:100%;line-height:1}.hamlog .hamlog-record{flex-direction:column;align-items:flex-start}.hamlog .hamlog-record .hamlog-actions{margin:0}}
 @container (max-width:300px){.hamlog-form{grid-template-columns:1fr}.hamlog-field-label{min-height:0}.hamlog-call-row{grid-template-columns:1fr}.hamlog .hamlog-search{min-height:44px;height:44px}}
+
+/* 0.1.3: native Obsidian settings and shared directory modal. */
+.hamlog-settings{width:100%;max-width:720px;min-width:0;color:var(--text-normal)}
+.hamlog-settings *{box-sizing:border-box}
+.hamlog-settings h2{margin:0 0 16px;font-size:22px}
+.hamlog-settings h3{margin:0;font-size:17px}
+.hamlog-settings-card{border:1px solid var(--background-modifier-border);background:var(--background-secondary);border-radius:12px;padding:16px;margin:16px 0}
+.hamlog-settings-head{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.hamlog-settings-provider{color:var(--text-muted);font-size:12px}
+.hamlog-settings-help{color:var(--text-muted);font-size:var(--font-ui-small);line-height:1.5;margin:8px 0;overflow-wrap:anywhere}
+.hamlog-settings-field{display:flex;flex-direction:column;gap:6px;margin:12px 0;min-width:0;font-weight:600}
+.hamlog-settings-field input{width:100%;min-width:0;min-height:44px;font-size:16px;padding:8px 10px;background:var(--background-primary)}
+.hamlog-settings-toggle{display:flex;align-items:center;gap:8px;min-height:38px}
+.hamlog-settings-status{border-left:3px solid var(--text-muted);padding:8px 10px;margin:12px 0;background:var(--background-primary);overflow-wrap:anywhere}
+.hamlog-settings-status.hamlog-ok{border-color:var(--color-green,#27864c)}
+.hamlog-settings-status.hamlog-error{border-color:var(--color-orange,#d96b22)}
+.hamlog-settings-actions{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+.hamlog-settings button{min-height:42px;height:auto;white-space:normal;line-height:1.2}
+.hamlog-settings-test{border-top:1px solid var(--background-modifier-border);padding-top:4px;margin-top:12px}
+.hamlog-test-result dl{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:8px;margin:12px 0}
+.hamlog-test-result dd{margin:0;overflow-wrap:anywhere}
+.hamlog-test-result dt{color:var(--text-muted)}
+@media(max-width:540px){.hamlog-settings-card{padding:12px}.hamlog-settings-actions button{flex:1 1 130px}}

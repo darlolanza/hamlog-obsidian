@@ -228,7 +228,7 @@ __export(main_exports, {
   default: () => HamLog
 });
 module.exports = __toCommonJS(main_exports);
-var import_obsidian3 = require("obsidian");
+var import_obsidian4 = require("obsidian");
 
 // src/core.ts
 var bands = [
@@ -612,6 +612,15 @@ var Directory = class {
     this.qrzToken = "";
     this.hamKey = "";
     this.generation = 0;
+    this.qrzLimited = false;
+    this.qrzStatus = "Sin configurar";
+    this.retryAfter = 0;
+  }
+  get qrzUsername() {
+    return this.qrzUser;
+  }
+  get qrzConnectionStatus() {
+    return this.qrzStatus;
   }
   get qrzConfigured() {
     return !!(this.qrzUser && this.qrzPassword);
@@ -624,13 +633,25 @@ var Directory = class {
     this.qrzPassword = password;
     this.hamKey = key.trim();
     this.qrzToken = "";
+    this.qrzLimited = false;
+    this.retryAfter = 0;
+    this.loginPending = void 0;
+    this.qrzStatus = this.qrzConfigured ? "QRZ configurado \xB7 sin comprobar" : "Sin configurar";
     this.generation++;
   }
   clear() {
     this.configure("", "", "");
   }
+  clearQrz() {
+    this.configure("", "", this.hamKey);
+  }
+  clearHam() {
+    this.hamKey = "";
+    this.generation++;
+  }
   update(user, password, key) {
-    this.configure(user || this.qrzUser, password || this.qrzPassword, key || this.hamKey);
+    if (user || password) this.configure(user || this.qrzUser, password || this.qrzPassword, key || this.hamKey);
+    else if (key) this.hamKey = key.trim();
   }
   exportLocal() {
     return JSON.stringify({ user: this.qrzUser, password: this.qrzPassword, key: this.hamKey });
@@ -648,18 +669,54 @@ var Directory = class {
     if (r.status !== 200) throw Error("QRZ HTTP");
     return xml(r.text);
   }
+  loginResult(ok, limited, status) {
+    this.qrzStatus = status;
+    return { ok, limited, status };
+  }
+  async testQrzLogin(force = false) {
+    if (!this.qrzConfigured) return this.loginResult(false, false, "Ingres\xE1 usuario y contrase\xF1a QRZ.");
+    if (this.qrzToken && !force) return this.loginResult(true, this.qrzLimited, this.qrzLimited ? "Sesi\xF3n QRZ iniciada \xB7 acceso gratuito limitado" : "Sesi\xF3n QRZ iniciada");
+    if (this.loginPending) return this.loginPending;
+    if (Date.now() < this.retryAfter && !force) return { ok: false, limited: false, status: this.qrzStatus };
+    const gen = this.generation;
+    const run = async () => {
+      try {
+        const login = await this.qrzPost({ username: this.qrzUser, password: this.qrzPassword, agent: "HamLog" });
+        if (gen !== this.generation) return { ok: false, limited: false, status: "Configuraci\xF3n modificada" };
+        const key = tag(login, "Key"), err = tag(login, "Error"), msg = tag(login, "Message"), sub = tag(login, "SubExp");
+        if (!key) {
+          this.qrzToken = "";
+          this.retryAfter = Date.now() + 6e4;
+          const status = /password|username|login|auth/i.test(err) ? "QRZ rechaz\xF3 el usuario o la contrase\xF1a." : /subscriber|subscription/i.test(err + " " + msg) ? "QRZ no habilit\xF3 una sesi\xF3n XML con esta cuenta." : "QRZ no autoriz\xF3 la sesi\xF3n XML.";
+          return this.loginResult(false, false, status);
+        }
+        this.qrzToken = key;
+        this.qrzLimited = sub.toLowerCase() === "non-subscriber" || /subscription.*required|non.subscriber/i.test(err + " " + msg);
+        this.retryAfter = 0;
+        return this.loginResult(true, this.qrzLimited, this.qrzLimited ? "Sesi\xF3n QRZ iniciada \xB7 acceso gratuito limitado" : "Sesi\xF3n QRZ iniciada \xB7 acceso XML disponible");
+      } catch {
+        if (gen !== this.generation) return { ok: false, limited: false, status: "Configuraci\xF3n modificada" };
+        this.retryAfter = Date.now() + 3e4;
+        this.qrzToken = "";
+        return this.loginResult(false, false, "No se pudo conectar a QRZ. Revis\xE1 Internet y volv\xE9 a probar.");
+      }
+    };
+    const task = run();
+    this.loginPending = task;
+    try {
+      return await task;
+    } finally {
+      if (this.loginPending === task) this.loginPending = void 0;
+    }
+  }
   async qrz(call) {
     if (!this.qrzConfigured) return { status: "QRZ sin configurar" };
     const gen = this.generation;
     try {
       for (let i = 0; i < 2; i++) {
         if (gen !== this.generation) return { status: "Configuraci\xF3n modificada" };
-        if (!this.qrzToken) {
-          const login = await this.qrzPost({ username: this.qrzUser, password: this.qrzPassword, agent: "HamLog 0.1.1" });
-          if (gen !== this.generation) return { status: "Configuraci\xF3n modificada" };
-          this.qrzToken = tag(login, "Key");
-          if (!this.qrzToken) return { status: "QRZ no autoriz\xF3 la sesi\xF3n; revis\xE1 tus credenciales" };
-        }
+        const login = await this.testQrzLogin();
+        if (!login.ok) return { status: login.status };
         const doc = await this.qrzPost({ s: this.qrzToken, callsign: call });
         if (gen !== this.generation) return { status: "Configuraci\xF3n modificada" };
         const err = tag(doc, "Error"), msg = tag(doc, "Message");
@@ -671,8 +728,10 @@ var Directory = class {
         const key = tag(doc, "Key");
         if (key) this.qrzToken = key;
         else this.qrzToken = "";
-        if (!node) return { status: /subscription|subscriber/i.test(err + " " + msg) ? "QRZ limita la consulta sin suscripci\xF3n" : err ? "QRZ no devolvi\xF3 el indicativo" : "QRZ sin datos" };
-        return { suggestion: qrzFields((k) => tag(node, k)), status: /subscription|subscriber/i.test(err + " " + msg) || tag(doc, "SubExp").toLowerCase() === "non-subscriber" ? "QRZ: acceso gratuito limitado" : "QRZ respondi\xF3" };
+        const limited = this.qrzLimited || /subscription|subscriber/i.test(err + " " + msg) || tag(doc, "SubExp").toLowerCase() === "non-subscriber";
+        if (!node) return { status: limited ? "QRZ limita la consulta sin suscripci\xF3n" : err ? "QRZ no devolvi\xF3 el indicativo" : "QRZ sin datos" };
+        const suggestion = qrzFields((k) => tag(node, k));
+        return { suggestion, status: limited ? "QRZ: acceso gratuito limitado" : "QRZ respondi\xF3" };
       }
       return { status: "QRZ sin sesi\xF3n" };
     } catch {
@@ -702,8 +761,220 @@ var Directory = class {
   }
 };
 
-// src/store.ts
+// src/settings.ts
 var import_obsidian2 = require("obsidian");
+var SECRET = "hamlog-directory";
+var labels = { NAME: "Nombre", QTH: "Localidad", COUNTRY: "Pa\xEDs", GRIDSQUARE: "Grid locator", DXCC: "DXCC", CQZ: "Zona CQ", ITUZ: "Zona ITU", STATE: "Provincia / estado", QSL_VIA: "QSL v\xEDa" };
+function renderDirectorySettings(root, plugin) {
+  root.empty();
+  root.addClass("hamlog-settings");
+  const service = plugin.directory;
+  const app = plugin.app;
+  root.createEl("h2", { text: "Directorios de radioaficionados" });
+  const opt = root.createEl("label", { cls: "hamlog-settings-toggle" });
+  const automatic = opt.createEl("input", { type: "checkbox" });
+  automatic.checked = plugin.data.onlineLookup;
+  opt.appendText(" Autocompletar indicativos por Internet");
+  root.createEl("p", { text: "Al escribir un indicativo en HamLog, se consulta el directorio habilitado. Si no hay conexi\xF3n, se usa el historial y la base DXCC local.", cls: "hamlog-settings-help" });
+  automatic.onchange = () => {
+    plugin.data.onlineLookup = automatic.checked;
+    plugin.notifyDirectoryChanged();
+    void plugin.persist().catch(() => {
+      feedback("No se pudo guardar la configuraci\xF3n.", false);
+    });
+  };
+  const card = root.createDiv("hamlog-settings-card");
+  const h = card.createDiv("hamlog-settings-head");
+  h.createEl("h3", { text: "QRZ.com" });
+  h.createSpan({ text: "API XML oficial", cls: "hamlog-settings-provider" });
+  card.createEl("p", { text: "Us\xE1 tu cuenta de QRZ. La cuenta gratuita permite probar la conexi\xF3n, pero QRZ puede limitar los datos que devuelve.", cls: "hamlog-settings-help" });
+  const field = (parent, name, type, placeholder = "") => {
+    const l = parent.createEl("label", { cls: "hamlog-settings-field" });
+    l.createSpan({ text: name });
+    return l.createEl("input", { type, attr: { placeholder, autocomplete: "off" } });
+  };
+  const user = field(card, "Usuario de QRZ", "text", "Indicativo o usuario");
+  user.value = service.qrzUsername;
+  const pass = field(card, "Contrase\xF1a", "password", service.qrzConfigured ? "Contrase\xF1a guardada \xB7 dej\xE1 vac\xEDo para conservar" : "Tu contrase\xF1a de QRZ");
+  const remember = card.createEl("label", { cls: "hamlog-settings-toggle" });
+  const check = remember.createEl("input", { type: "checkbox" });
+  check.disabled = !app.secretStorage;
+  check.checked = !!app.secretStorage && (!!app.secretStorage.getSecret(SECRET) || !service.qrzConfigured);
+  remember.appendText(" Recordar en este dispositivo");
+  card.createEl("div", { text: app.secretStorage ? "Se guarda en SecretStorage de Obsidian, fuera de la b\xF3veda." : "Esta versi\xF3n de Obsidian solo permite recordar las credenciales durante la sesi\xF3n.", cls: "hamlog-settings-help" });
+  const status = card.createDiv({ text: service.qrzConnectionStatus, cls: "hamlog-settings-status" });
+  let busy = false;
+  function feedback(message, ok) {
+    status.setText(message);
+    status.toggleClass("hamlog-ok", ok);
+    status.toggleClass("hamlog-error", !ok);
+  }
+  const actions = card.createDiv("hamlog-settings-actions");
+  const connect = actions.createEl("button", { text: "Guardar y conectar", cls: "mod-cta" });
+  const logout = actions.createEl("button", { text: "Desconectar QRZ" });
+  const test = card.createDiv("hamlog-settings-test");
+  const call = field(test, "Indicativo de prueba (opcional)", "text", "Ej.: tu indicativo");
+  call.value = validCall(service.qrzUsername.toUpperCase()) ? service.qrzUsername.toUpperCase() : "";
+  const tryCall = test.createEl("button", { text: "Probar b\xFAsqueda" });
+  const output = test.createDiv("hamlog-test-result");
+  const website = card.createEl("a", { text: "Abrir QRZ en el navegador \u2197", href: "https://www.qrz.com/" });
+  website.target = "_blank";
+  website.rel = "noopener noreferrer";
+  function buttons(disabled) {
+    busy = disabled;
+    for (const b of [connect, logout, tryCall, saveHam, removeHam]) b.disabled = disabled;
+  }
+  function rememberCredentials() {
+    if (app.secretStorage) app.secretStorage.setSecret(SECRET, check.checked ? service.exportLocal() : "");
+  }
+  async function connectQrz() {
+    const username = user.value.trim();
+    const password = pass.value;
+    if (!username || !password && (!service.qrzConfigured || username !== service.qrzUsername)) {
+      feedback("Ingres\xE1 el usuario y la contrase\xF1a de QRZ.", false);
+      return false;
+    }
+    if (password) service.update(username, password, "");
+    feedback("Conectando con QRZ\u2026", true);
+    const result = await service.testQrzLogin(true);
+    feedback(result.status, result.ok);
+    if (result.ok) {
+      rememberCredentials();
+      plugin.data.onlineLookup = true;
+      automatic.checked = true;
+      await plugin.persist();
+      pass.value = "";
+      pass.placeholder = "Contrase\xF1a guardada \xB7 dej\xE1 vac\xEDo para conservar";
+      if (!call.value && validCall(username.toUpperCase())) call.value = username.toUpperCase();
+      plugin.notifyDirectoryChanged();
+    }
+    return result.ok;
+  }
+  connect.onclick = async () => {
+    if (busy) return;
+    buttons(true);
+    output.empty();
+    try {
+      await connectQrz();
+    } catch {
+      feedback("No se pudo completar la conexi\xF3n o guardar la configuraci\xF3n.", false);
+    } finally {
+      buttons(false);
+    }
+  };
+  logout.onclick = () => {
+    if (busy) return;
+    service.clearQrz();
+    rememberCredentials();
+    user.value = pass.value = "";
+    pass.placeholder = "Tu contrase\xF1a de QRZ";
+    output.empty();
+    feedback("QRZ desconectado.", false);
+    plugin.notifyDirectoryChanged();
+  };
+  tryCall.onclick = async () => {
+    if (busy) return;
+    const c = call.value.trim().toUpperCase();
+    if (!validCall(c)) {
+      output.setText("Ingres\xE1 un indicativo v\xE1lido.");
+      return;
+    }
+    buttons(true);
+    output.setText("Consultando QRZ\u2026");
+    try {
+      if (!service.qrzConfigured || pass.value || user.value.trim() !== service.qrzUsername) {
+        if (!await connectQrz()) {
+          output.setText("No se pudo iniciar la sesi\xF3n.");
+          return;
+        }
+      }
+      const r = await service.qrz(c);
+      output.empty();
+      output.createEl("p", { text: r.status });
+      const f = r.suggestion?.fields;
+      if (!f || !Object.keys(f).length) {
+        output.createEl("p", { text: "QRZ no entreg\xF3 campos utilizables. La cuenta gratuita puede limitar esta consulta." });
+        return;
+      }
+      const dl = output.createEl("dl");
+      if (r.suggestion?.officialCall) {
+        dl.createEl("dt", { text: "Indicativo devuelto" });
+        dl.createEl("dd", { text: r.suggestion.officialCall });
+      }
+      for (const k of Object.keys(labels)) {
+        const v = val(f, k);
+        if (v) {
+          dl.createEl("dt", { text: labels[k] });
+          dl.createEl("dd", { text: v });
+        }
+      }
+      output.createEl("p", { text: "Estos son los datos reales que entreg\xF3 QRZ. La prueba no crea un QSO.", cls: "hamlog-settings-help" });
+    } catch {
+      output.setText("No se pudo completar la consulta.");
+    } finally {
+      buttons(false);
+    }
+  };
+  const ham = root.createDiv("hamlog-settings-card");
+  ham.createEl("h3", { text: "HamQTH (alternativa gratuita)" });
+  ham.createEl("p", { text: "Opcional. Necesita una cuenta gratuita y una clave API; no tiene costo de suscripci\xF3n.", cls: "hamlog-settings-help" });
+  const key = field(ham, "Clave API HamQTH", "password", service.hamConfigured ? "Clave guardada" : "hqk_\u2026");
+  const hamStatus = ham.createDiv({ text: service.hamConfigured ? "HamQTH configurado" : "HamQTH sin configurar", cls: "hamlog-settings-help" });
+  const ha = ham.createDiv("hamlog-settings-actions");
+  const saveHam = ha.createEl("button", { text: "Guardar clave" });
+  const removeHam = ha.createEl("button", { text: "Desconectar HamQTH" });
+  saveHam.onclick = () => {
+    if (!/^hqk_[a-f0-9]{64}$/i.test(key.value.trim())) {
+      hamStatus.setText("Ingres\xE1 una clave API v\xE1lida de HamQTH.");
+      return;
+    }
+    service.update("", "", key.value);
+    rememberCredentials();
+    key.value = "";
+    key.placeholder = "Clave guardada";
+    hamStatus.setText("HamQTH configurado.");
+    plugin.notifyDirectoryChanged();
+  };
+  removeHam.onclick = () => {
+    service.clearHam();
+    rememberCredentials();
+    key.value = "";
+    key.placeholder = "hqk_\u2026";
+    hamStatus.setText("HamQTH desconectado.");
+    plugin.notifyDirectoryChanged();
+  };
+  const hamLink = ham.createEl("a", { text: "Abrir HamQTH \u2197", href: "https://www.hamqth.com/" });
+  hamLink.target = "_blank";
+  hamLink.rel = "noopener noreferrer";
+}
+var HamLogSettings = class extends import_obsidian2.PluginSettingTab {
+  constructor(app, hamlog) {
+    super(app, hamlog);
+    this.hamlog = hamlog;
+  }
+  display() {
+    renderDirectorySettings(this.containerEl, this.hamlog);
+  }
+  hide() {
+    this.containerEl.empty();
+  }
+};
+var HamLogDirectoryModal = class extends import_obsidian2.Modal {
+  constructor(app, hamlog) {
+    super(app);
+    this.hamlog = hamlog;
+  }
+  onOpen() {
+    this.titleEl.setText("Ajustes de HamLog");
+    renderDirectorySettings(this.contentEl, this.hamlog);
+  }
+  onClose() {
+    this.contentEl.empty();
+  }
+};
+
+// src/store.ts
+var import_obsidian3 = require("obsidian");
 
 // src/paths.ts
 var ROOT = "500_HamRadio";
@@ -728,13 +999,13 @@ function qsoPath(fields, id) {
 function decode(text) {
   const m = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(text);
   if (!m) return null;
-  const x = (0, import_obsidian2.parseYaml)(m[1]);
+  const x = (0, import_obsidian3.parseYaml)(m[1]);
   if (x?.type !== "hamlog-qso" || typeof x.id !== "string" || !x.fields || typeof x.fields !== "object") return null;
   for (const [k, v] of Object.entries(x.fields)) if (!/^[A-Z0-9_]+$/.test(k) || !v || typeof v.value !== "string" || v.type !== void 0 && !/^[A-Z]$/.test(v.type)) throw Error("Campos inv\xE1lidos");
   return { id: x.id, fields: x.fields };
 }
 function encode(q) {
-  return "---\n" + (0, import_obsidian2.stringifyYaml)({ type: "hamlog-qso", id: q.id, fields: q.fields }).trimEnd() + "\n---\n";
+  return "---\n" + (0, import_obsidian3.stringifyYaml)({ type: "hamlog-qso", id: q.id, fields: q.fields }).trimEnd() + "\n---\n";
 }
 var Store = class {
   constructor(app) {
@@ -783,7 +1054,7 @@ var Store = class {
           continue;
         }
         const folder = dateFolder(q.fields);
-        const target = (0, import_obsidian2.normalizePath)(folder + "/" + file.name);
+        const target = (0, import_obsidian3.normalizePath)(folder + "/" + file.name);
         await this.folder(folder);
         if (this.app.vault.getAbstractFileByPath(target)) {
           moved.pending.push(old);
@@ -798,7 +1069,7 @@ var Store = class {
     }
     for (const file of this.app.vault.getFiles().filter((f) => f.path.startsWith(LEGACY_EXPORT + "/") && /\.(adi|adif|csv)$/i.test(f.name))) {
       const old = file.path;
-      const target = (0, import_obsidian2.normalizePath)(EXPORT_ROOT + "/" + file.name);
+      const target = (0, import_obsidian3.normalizePath)(EXPORT_ROOT + "/" + file.name);
       try {
         if (this.app.vault.getAbstractFileByPath(target)) {
           moved.pending.push(old);
@@ -848,7 +1119,7 @@ var Store = class {
       });
     } else {
       await this.folder(dateFolder(q.fields));
-      await this.app.vault.create((0, import_obsidian2.normalizePath)(qsoPath(q.fields, q.id)), encode(q));
+      await this.app.vault.create((0, import_obsidian3.normalizePath)(qsoPath(q.fields, q.id)), encode(q));
     }
   }
   async delete(file) {
@@ -864,7 +1135,7 @@ var stationFields = [["STATION_CALLSIGN", "Indicativo propio"], ["OPERATOR", "Op
 var extras = [["TIME_OFF", "Hora final UTC"], ["QSO_DATE_OFF", "Fecha final UTC"], ["FREQ_RX", "Frecuencia RX (MHz)"], ["BAND_RX", "Banda RX"], ["DXCC", "Entidad DXCC (c\xF3digo)"], ["CONT", "Continente"], ["STATE", "Provincia / estado"], ["CQZ", "Zona CQ"], ["ITUZ", "Zona ITU"], ["PROP_MODE", "Propagaci\xF3n"], ["SAT_NAME", "Sat\xE9lite"], ["SAT_MODE", "Modo satelital"], ["QSL_SENT", "QSL enviada"], ["QSL_RCVD", "QSL recibida"], ["QSLSDATE", "Fecha QSL enviada"], ["QSLRDATE", "Fecha QSL recibida"], ["QSL_VIA", "QSL v\xEDa"], ["LOTW_QSL_RCVD", "LoTW recibida"], ["EQSL_QSL_RCVD", "eQSL recibida"], ["IOTA", "IOTA"], ["SOTA_REF", "SOTA"], ["POTA_REF", "POTA"], ["CONTEST_ID", "Concurso"], ...stationFields];
 function ask(app, title, msg, action) {
   return new Promise((resolve) => {
-    class Confirm extends import_obsidian3.Modal {
+    class Confirm extends import_obsidian4.Modal {
       constructor() {
         super(...arguments);
         this.done = false;
@@ -886,7 +1157,7 @@ function ask(app, title, msg, action) {
     new Confirm(app).open();
   });
 }
-var HamLog = class extends import_obsidian3.Plugin {
+var HamLog = class extends import_obsidian4.Plugin {
   constructor() {
     super(...arguments);
     this.data = { profiles: [], active: "", draft: null, lastRadio: {}, draftSources: {}, onlineLookup: true };
@@ -902,9 +1173,14 @@ var HamLog = class extends import_obsidian3.Plugin {
     } catch {
     }
     this.store = new Store(this.app);
+    this.addSettingTab(new HamLogSettings(this.app, this));
     this.registerView(VIEW, (l) => new HamView(l, this));
     this.addRibbonIcon("radio-tower", "Abrir HamLog", () => void this.open());
     this.addCommand({ id: "open", name: "Abrir libro de guardia", callback: () => void this.open() });
+    this.addCommand({ id: "directories", name: "Configurar directorios QRZ y HamQTH", callback: () => new HamLogDirectoryModal(this.app, this).open() });
+  }
+  notifyDirectoryChanged() {
+    for (const leaf of this.app.workspace.getLeavesOfType(VIEW)) if (leaf.view instanceof HamView) leaf.view.directoryChanged();
   }
   onunload() {
     this.directory.clear();
@@ -925,7 +1201,7 @@ var HamLog = class extends import_obsidian3.Plugin {
     await this.app.workspace.revealLeaf(leaf);
   }
 };
-var HamView = class extends import_obsidian3.ItemView {
+var HamView = class extends import_obsidian4.ItemView {
   constructor(leaf, plugin) {
     super(leaf);
     this.plugin = plugin;
@@ -957,9 +1233,9 @@ var HamView = class extends import_obsidian3.ItemView {
     this.owned = clone(this.plugin.data.draftSources || {});
     try {
       const m = await this.plugin.store.migrateLegacy();
-      if (m.moved || m.exports || m.pending.length) new import_obsidian3.Notice("HamLog: " + m.moved + " QSO y " + m.exports + " exportaciones trasladados a " + ROOT + (m.pending.length ? " \xB7 " + m.pending.length + " archivos pendientes, conservados en HamLog." : ""), 8e3);
+      if (m.moved || m.exports || m.pending.length) new import_obsidian4.Notice("HamLog: " + m.moved + " QSO y " + m.exports + " exportaciones trasladados a " + ROOT + (m.pending.length ? " \xB7 " + m.pending.length + " archivos pendientes, conservados en HamLog." : ""), 8e3);
     } catch {
-      new import_obsidian3.Notice("No se pudo preparar la nueva carpeta de HamLog. Los archivos anteriores se conservan.", 8e3);
+      new import_obsidian4.Notice("No se pudo preparar la nueva carpeta de HamLog. Los archivos anteriores se conservan.", 8e3);
     }
     await this.reload();
     if (!Object.keys(this.plugin.data.lastRadio).length && this.rows.length) {
@@ -1076,61 +1352,14 @@ var HamView = class extends import_obsidian3.ItemView {
     const official = results.find((r) => r.officialCall && r.officialCall !== call)?.officialCall;
     this.setLookupStatus([origins() || "Sin coincidencias", results.some((r) => r.source === "DXCC local" || r.source === "DXCC HamQTH") ? "DXCC estimado; verific\xE1 ubicaci\xF3n" : "", official ? "Ficha: " + official + " (indicativo ingresado conservado)" : "", service.qrzConfigured ? q.status : "", service.hamConfigured ? h.status : ""].filter(Boolean).join(" \xB7 "));
   }
+  directoryChanged() {
+    this.cancelLookup();
+    if (this.tab === "nuevo" && !this.edit) {
+      this.setLookupStatus("Configuraci\xF3n actualizada. Presion\xE1 Buscar para consultar nuevamente.");
+    }
+  }
   directorySettings() {
-    const service = this.plugin.directory;
-    const modal = new import_obsidian3.Modal(this.app);
-    modal.titleEl.setText("Directorios de radioaficionados");
-    const el = modal.contentEl;
-    el.addClass("hamlog");
-    el.createEl("p", { text: "Pod\xE9s usar credenciales solo durante esta sesi\xF3n o guardarlas en el almac\xE9n local de secretos de Obsidian, si est\xE1 disponible. Nunca se escriben en tu b\xF3veda. QRZ gratuito es una prueba limitada." });
-    const online = el.createEl("label", { cls: "hamlog-field" });
-    const cb = online.createEl("input", { type: "checkbox" });
-    cb.checked = this.plugin.data.onlineLookup;
-    online.appendText(" Consultar en Internet autom\xE1ticamente (env\xEDa el indicativo al directorio)");
-    const field = (name, type) => {
-      const l = el.createEl("label", { cls: "hamlog-field" });
-      l.createSpan({ text: name });
-      return l.createEl("input", { type });
-    };
-    el.createEl("h3", { text: "QRZ \xB7 acceso gratuito limitado" });
-    const user = field("Usuario QRZ", "text"), pass = field("Contrase\xF1a QRZ", "password");
-    pass.autocomplete = "off";
-    el.createEl("a", { text: "Abrir QRZ.com", href: "https://www.qrz.com/" });
-    el.createEl("h3", { text: "HamQTH \xB7 gratuito" });
-    const key = field("Clave API HamQTH (hqk_\u2026)", "password");
-    key.autocomplete = "off";
-    el.createEl("a", { text: "Crear cuenta o clave en HamQTH", href: "https://www.hamqth.com/" });
-    el.createEl("p", { text: (service.qrzConfigured ? "QRZ configurado" : "QRZ no configurado") + " \xB7 " + (service.hamConfigured ? "HamQTH configurado" : "HamQTH sin clave") });
-    const remember = el.createEl("label", { cls: "hamlog-remember" });
-    const rb = remember.createEl("input", { type: "checkbox" });
-    rb.disabled = !this.app.secretStorage;
-    rb.checked = !!this.app.secretStorage?.getSecret("hamlog-directory");
-    remember.appendText(" Recordar en este dispositivo (no se sincroniza)");
-    const a = el.createDiv("hamlog-actions");
-    this.btn(a, "Guardar", async () => {
-      if (!user.value && !pass.value && !key.value) {
-      } else {
-        if (!!user.value !== !!pass.value) throw Error("Complet\xE1 usuario y contrase\xF1a QRZ.");
-        if (key.value && !/^hqk_[a-f0-9]{64}$/i.test(key.value.trim())) throw Error("Clave API HamQTH inv\xE1lida.");
-        service.update(user.value, pass.value, key.value);
-      }
-      if (this.app.secretStorage) this.app.secretStorage.setSecret("hamlog-directory", rb.checked ? service.exportLocal() : "");
-      this.plugin.data.onlineLookup = cb.checked;
-      this.cancelLookup();
-      await this.plugin.persist();
-      user.value = pass.value = key.value = "";
-      modal.close();
-      this.render();
-    }, true);
-    this.btn(a, "Borrar credenciales", () => {
-      service.clear();
-      this.app.secretStorage?.setSecret("hamlog-directory", "");
-      this.cancelLookup();
-      user.value = pass.value = key.value = "";
-      modal.close();
-      this.render();
-    });
-    modal.open();
+    new HamLogDirectoryModal(this.app, this.plugin).open();
   }
   async reload() {
     try {
@@ -1139,7 +1368,7 @@ var HamView = class extends import_obsidian3.ItemView {
       this.errors = r.errors;
       this.render();
     } catch (e) {
-      new import_obsidian3.Notice(String(e));
+      new import_obsidian4.Notice(String(e));
     }
   }
   draft() {
@@ -1147,13 +1376,13 @@ var HamView = class extends import_obsidian3.ItemView {
     this.plugin.data.draft = clone(this.fields);
     this.plugin.data.draftSources = clone(this.owned);
     if (this.draftTimer) window.clearTimeout(this.draftTimer);
-    this.draftTimer = window.setTimeout(() => void this.plugin.persist().catch((e) => new import_obsidian3.Notice("No se pudo guardar el borrador: " + e)), 250);
+    this.draftTimer = window.setTimeout(() => void this.plugin.persist().catch((e) => new import_obsidian4.Notice("No se pudo guardar el borrador: " + e)), 250);
   }
   btn(el, label, fn, primary = false) {
     const b = el.createEl("button", { text: label, cls: primary ? "mod-cta" : "" });
     b.onclick = () => {
       if (this.busy) return;
-      Promise.resolve(fn()).catch((e) => new import_obsidian3.Notice(String(e), 7e3));
+      Promise.resolve(fn()).catch((e) => new import_obsidian4.Notice(String(e), 7e3));
     };
     return b;
   }
@@ -1389,7 +1618,7 @@ var HamView = class extends import_obsidian3.ItemView {
     const f = this.fields;
     const e = validate(f);
     if (e.length) {
-      new import_obsidian3.Notice(e.join("\n"), 8e3);
+      new import_obsidian4.Notice(e.join("\n"), 8e3);
       return;
     }
     this.busy = true;
@@ -1412,7 +1641,7 @@ var HamView = class extends import_obsidian3.ItemView {
       this.fields = clone(this.plugin.data.draft || this.fresh());
       this.tab = "log";
       await this.reload();
-      new import_obsidian3.Notice("QSO guardado.");
+      new import_obsidian4.Notice("QSO guardado.");
     } finally {
       this.busy = false;
     }
@@ -1522,7 +1751,7 @@ var HamView = class extends import_obsidian3.ItemView {
         this.importing = false;
         this.busy = false;
         await this.reload();
-        new import_obsidian3.Notice("Importados: " + added + " \xB7 Omitidos: " + omitted, 8e3);
+        new import_obsidian4.Notice("Importados: " + added + " \xB7 Omitidos: " + omitted, 8e3);
       }
     }, true);
     this.body.createEl("h3", { text: "Exportar libro completo" });
@@ -1534,7 +1763,7 @@ var HamView = class extends import_obsidian3.ItemView {
       await this.plugin.store.folder(EXPORT_ROOT);
       const path = EXPORT_ROOT + "/hamlog-" + (/* @__PURE__ */ new Date()).toISOString().replace(/[:.]/g, "-") + "-" + uid().slice(0, 8) + "." + ext;
       await this.app.vault.create(path, fn(records));
-      new import_obsidian3.Notice("Exportado: " + path, 8e3);
+      new import_obsidian4.Notice("Exportado: " + path, 8e3);
     });
   }
   profiles() {

@@ -1,4 +1,4 @@
-# HamLog para Obsidian · v0.1.2
+# HamLog para Obsidian · v0.1.3
 
 Libro de guardia offline, en español argentino, para escritorio y Android. Interfaz propia, no replica Log4OM. El registro funciona sin cuenta, Internet ni CAT; los directorios en línea son opcionales.
 
@@ -58,3 +58,7 @@ Documentación: https://docs.qrz.com/development/xml-spec/ · https://www.hamqth
 ## v0.1.2 — ubicación de datos
 
 Al abrir HamLog se crean las seis carpetas de `500_HamRadio` y se trasladan los Markdown de QSO de `HamLog/QSO` y las exportaciones ADI/ADIF/CSV de `HamLog/Exportaciones`. Se usa el renombrado de archivo de Obsidian; no se reescribe el contenido ni se eliminan carpetas antiguas. Si existe un conflicto de ID o de destino, el original se conserva y se informa. El listado lee también la ruta anterior para no perder acceso a QSO pendientes; los IDs repetidos se muestran una vez, con prioridad al nuevo directorio, y se advierte si difiere el contenido. Revisá las copias antes de eliminar manualmente archivos antiguos. Los perfiles y borradores permanecen en data.json; 02_estacion está reservada a documentación propia. Realizá un backup y sincronizá un dispositivo a la vez durante la primera migración.
+
+## v0.1.3 — Ajustes de HamLog
+
+En Obsidian abrí Ajustes → Plugins de la comunidad → HamLog (opciones del plugin), o el comando HamLog: Configurar directorios QRZ y HamQTH. También está disponible el botón Directorios en Nuevo QSO. Ingresá tu usuario y contraseña de QRZ, elegí si querés recordar en el dispositivo y presioná Guardar y conectar. La prueba informa si se obtuvo una sesión XML y si el acceso es limitado; Probar búsqueda muestra exactamente qué datos devolvió QRZ, sin guardar un QSO. No usa cookies del navegador ni extrae páginas web autenticadas. QRZ gratuito no garantiza campos completos. En Obsidian compatible, SecretStorage almacena las credenciales por dispositivo; si no está disponible se conservan solamente en memoria de la sesión. El usuario puede desconectar cada proveedor por separado.
