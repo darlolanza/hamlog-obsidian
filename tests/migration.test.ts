@@ -10,7 +10,7 @@ const {Store,encode,decode,prepareNote}=req("../src/store.ts") as typeof import(
 mod._load=load;
 type Fake={path:string;name:string;raw:string};
 const make=(path:string,raw:string):Fake=>({path,name:path.split("/").pop()!,raw});
-const note=(id:string,date="20261230")=>encode({id,fields:{QSO_DATE:{value:date},CALL:{value:"XX0TEST"},APP_UNKNOWN:{value:"007",type:"N"}}})+"\nNota de prueba\n";
+const note=(id:string,date="20261230")=>"---\n"+JSON.stringify({type:"hamlog-qso",id,fields:{QSO_DATE:{value:date},CALL:{value:"XX0TEST"},APP_UNKNOWN:{value:"007",type:"N"}}})+"\n---\n\nNota de prueba\n";
 function fixture(files:Fake[]){
  const dirs=new Set<string>();
  const app={vault:{getAbstractFileByPath:(path:string)=>files.find(f=>f.path===path)||(dirs.has(path)?{path}:null),createFolder:async(path:string)=>{dirs.add(path);},getMarkdownFiles:()=>files.filter(f=>f.name.endsWith(".md")),getFiles:()=>files,read:async(f:Fake)=>f.raw,process:async(f:Fake,fn:(raw:string)=>string)=>{f.raw=fn(f.raw);return f.raw;},create:async(path:string,raw:string)=>{if(files.some(f=>f.path===path))throw Error("Exists");files.push(make(path,raw));}},fileManager:{renameFile:async(f:Fake,path:string)=>{if(files.some(x=>x.path===path))throw Error("Conflict");f.path=path;f.name=path.split("/").pop()!;}}} as unknown as App;
@@ -53,5 +53,15 @@ test("migración masiva de 541 notas sin cambiar rutas ni campos",async()=>{
  const files=Array.from({length:541},(_,i)=>make("500_HamRadio/01_qso/2026/12/id-"+i+".md",note("id-"+i)));
  const paths=files.map(f=>f.path);const records=files.map(f=>decode(f.raw));const {store}=fixture(files);
  assert.deepEqual(await store.migrateNotes(),{updated:541,pending:[]});assert.deepEqual(files.map(f=>f.path),paths);assert.deepEqual(files.map(f=>decode(f.raw)),records);
+ assert.deepEqual(await store.migrateNotes(),{updated:0,pending:[]});
+});
+
+test("edición en propiedades de Obsidian actualiza ficha y snapshot sin tocar texto libre",async()=>{
+ const f=make("500_HamRadio/01_qso/2026/12/edit.md",note("edit"));const {store}=fixture([f]);
+ await store.migrateNotes();
+ const meta=JSON.parse(f.raw.split("\n")[1]);meta.call="XX1DIRECT";meta.qso_date="2026-12-29";
+ f.raw=f.raw.replace(/^---\n[^\n]+\n---\n/,"---\n"+JSON.stringify(meta)+"\n---\n");
+ const row=(await store.list()).result[0];assert.equal(row.q.fields.CALL.value,"XX1DIRECT");assert.equal(row.q.fields.QSO_DATE.value,"20261229");
+ await store.refreshNote(row.file);assert.match(f.raw,/# XX1DIRECT · 2026\/12\/29/);assert.ok(f.raw.endsWith("Nota de prueba\n"));
  assert.deepEqual(await store.migrateNotes(),{updated:0,pending:[]});
 });

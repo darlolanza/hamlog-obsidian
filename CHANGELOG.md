@@ -1,5 +1,10 @@
 # Cambios
 
+## 0.1.8
+- Propiedades YAML individuales editables, con fechas ISO, horas legibles y números compatibles.
+- Respaldo ADIF exacto y asignación sin colisiones con propiedades propias; lectura de cambios nativos y regeneración de ficha.
+- Migración idempotente sin modificar rutas, IDs ni notas personales.
+
 ## 0.1.7
 - Fichas Markdown con encabezado indicativo/fecha, tablas agrupadas, campos adicionales y notas libres.
 - Migración idempotente de QSO existentes, sin cambios de rutas, IDs o valores ADIF; se preservan notas libres y propiedades propias.

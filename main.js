@@ -976,6 +976,95 @@ var HamLogDirectoryModal = class extends import_obsidian2.Modal {
 // src/store.ts
 var import_obsidian3 = require("obsidian");
 
+// src/properties.ts
+var own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+var fieldName = /^[A-Z0-9_]+$/;
+var propName = /^[a-z0-9_]+$/;
+var reserved = /* @__PURE__ */ new Set(["type", "id", "fields", "cssclasses", "tags", "aliases", "hamlog_schema", "hamlog_adif_keys", "__proto__", "constructor", "prototype"]);
+var dates = /* @__PURE__ */ new Set(["QSO_DATE", "QSO_DATE_OFF", "QSLSDATE", "QSLRDATE", "LOTW_QSLSDATE", "LOTW_QSLRDATE", "EQSL_QSLSDATE", "EQSL_QSLRDATE"]);
+var times = /* @__PURE__ */ new Set(["TIME_ON", "TIME_OFF"]);
+var numeric = /* @__PURE__ */ new Set(["FREQ", "FREQ_RX", "TX_PWR", "RX_PWR", "DISTANCE", "DXCC", "MY_DXCC", "CQZ", "ITUZ", "MY_CQ_ZONE", "MY_ITU_ZONE"]);
+function validateFields(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw Error("Campos ADIF inv\xE1lidos.");
+  const fields = {};
+  for (const [k, v] of Object.entries(raw)) {
+    if (!fieldName.test(k) || !v || typeof v.value !== "string" || v.type !== void 0 && (typeof v.type !== "string" || !/^[A-Z]$/.test(v.type))) throw Error("Campo ADIF inv\xE1lido: " + k);
+    fields[k] = { value: v.value, ...v.type !== void 0 ? { type: v.type } : {} };
+  }
+  return fields;
+}
+function dateField(k, f) {
+  return dates.has(k) || f.type === "D";
+}
+function timeField(k, f) {
+  return times.has(k) || f.type === "T";
+}
+function projected(k, f) {
+  const s = f.value;
+  if (dateField(k, f) && validDate(s)) return s.slice(0, 4) + "-" + s.slice(4, 6) + "-" + s.slice(6);
+  if (timeField(k, f) && validTime(s)) return s.match(/.{2}/g).join(":");
+  if (numeric.has(k) && /^[+-]?\d+(\.\d+)?$/.test(s) && Number.isFinite(Number(s)) && Math.abs(Number(s)) <= Number.MAX_SAFE_INTEGER && s.replace(/[^0-9]/g, "").length <= 15) return Number(s);
+  return s;
+}
+function mapping(meta) {
+  if (meta.hamlog_schema !== 2 || !meta.hamlog_adif_keys || typeof meta.hamlog_adif_keys !== "object" || Array.isArray(meta.hamlog_adif_keys)) throw Error("Esquema de propiedades HamLog inv\xE1lido.");
+  const out = /* @__PURE__ */ Object.create(null), seen = /* @__PURE__ */ new Set();
+  for (const [k, p] of Object.entries(meta.hamlog_adif_keys)) {
+    if (!fieldName.test(k) || typeof p !== "string" || !propName.test(p) || reserved.has(p) || p.startsWith("hamlog_") || seen.has(p)) throw Error("Asignaci\xF3n de propiedad ADIF inv\xE1lida.");
+    out[k] = p;
+    seen.add(p);
+  }
+  return out;
+}
+function readFields(meta) {
+  const original = validateFields(meta.fields);
+  if (meta.hamlog_schema !== 2) return original;
+  const keys = mapping(meta), out = {};
+  for (const [k, f] of Object.entries(original)) {
+    if (!own(keys, k)) throw Error("Falta asignaci\xF3n de propiedad ADIF: " + k);
+    const p = keys[k], v = meta[p];
+    if (!own(meta, p) || v === null || v === void 0) continue;
+    if (typeof v !== "string" && typeof v !== "number") throw Error("Propiedad ADIF inv\xE1lida: " + p);
+    const expected = projected(k, f);
+    if (v === expected || String(v) === String(expected)) {
+      out[k] = f;
+      continue;
+    }
+    let s = String(v);
+    if (dateField(k, f) && /^\d{4}[-/]\d{2}[-/]\d{2}$/.test(s)) s = s.replace(/[-/]/g, "");
+    if (timeField(k, f) && /^\d{2}:\d{2}(:\d{2})?$/.test(s)) s = s.replace(/:/g, "");
+    out[k] = { ...f, value: s };
+  }
+  for (const k of Object.keys(keys)) if (!own(original, k)) throw Error("Asignaci\xF3n ADIF sin campo original: " + k);
+  return out;
+}
+function writeFields(meta, fields) {
+  const checked = validateFields(fields);
+  const old = meta.hamlog_schema === 2 ? mapping(meta) : /* @__PURE__ */ Object.create(null);
+  if (meta.hamlog_schema !== 2 && (own(meta, "hamlog_schema") || own(meta, "hamlog_adif_keys"))) throw Error("Propiedades reservadas en conflicto; no se modific\xF3 la nota.");
+  for (const [k, p] of Object.entries(old)) if (!own(checked, k)) delete meta[p];
+  const keys = /* @__PURE__ */ Object.create(null);
+  const used = new Set(Object.values(old));
+  for (const [k, f] of Object.entries(checked)) {
+    let p = old[k];
+    if (!p) {
+      const base = k.toLowerCase();
+      p = base;
+      if (reserved.has(p) || p.startsWith("hamlog_") || own(meta, p) || used.has(p)) p = "adif_" + base;
+      let n = 2;
+      const root = p;
+      while (reserved.has(p) || p.startsWith("hamlog_") || own(meta, p) || used.has(p)) p = root + "_" + n++;
+    }
+    used.add(p);
+    keys[k] = p;
+    meta[p] = projected(k, f);
+  }
+  meta.fields = checked;
+  meta.hamlog_schema = 2;
+  meta.hamlog_adif_keys = keys;
+  return meta;
+}
+
 // src/note.ts
 var sections = [
   { title: "Datos b\xE1sicos", fields: [["CALL", "Indicativo del corresponsal"], ["QSO_DATE", "Fecha del contacto", "date"], ["TIME_ON", "Hora de inicio UTC", "time"], ["TIME_OFF", "Hora de finalizaci\xF3n UTC", "time"], ["QSO_DATE_OFF", "Fecha de finalizaci\xF3n", "date"], ["BAND", "Banda"], ["FREQ", "Frecuencia TX", "mhz"], ["FREQ_RX", "Frecuencia RX", "mhz"], ["BAND_RX", "Banda RX"], ["MODE", "Modo"], ["SUBMODE", "Submodo"], ["RST_SENT", "Reporte enviado"], ["RST_RCVD", "Reporte recibido"]] },
@@ -1047,9 +1136,8 @@ function decode(text) {
   const m = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(text);
   if (!m) return null;
   const x = (0, import_obsidian3.parseYaml)(m[1]);
-  if (x?.type !== "hamlog-qso" || typeof x.id !== "string" || !x.fields || typeof x.fields !== "object") return null;
-  for (const [k, v] of Object.entries(x.fields)) if (!/^[A-Z0-9_]+$/.test(k) || !v || typeof v.value !== "string" || v.type !== void 0 && !/^[A-Z]$/.test(v.type)) throw Error("Campos inv\xE1lidos");
-  return { id: x.id, fields: x.fields };
+  if (x?.type !== "hamlog-qso" || typeof x.id !== "string") return null;
+  return { id: x.id, fields: readFields(x) };
 }
 var FRONT = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/;
 var NOTE_CLASS = "hamlog-qso-note";
@@ -1062,19 +1150,17 @@ function withNoteClass(meta) {
   return meta;
 }
 function encode(q) {
-  return "---\n" + (0, import_obsidian3.stringifyYaml)(withNoteClass({ type: "hamlog-qso", id: q.id, fields: q.fields })).trimEnd() + "\n---\n";
+  return "---\n" + (0, import_obsidian3.stringifyYaml)(withNoteClass(writeFields({ type: "hamlog-qso", id: q.id }, q.fields))).trimEnd() + "\n---\n";
 }
 function prepareNote(text, q, edit = false) {
   const match = FRONT.exec(text);
   if (!match) throw Error("Falta YAML de HamLog.");
   const meta = (0, import_obsidian3.parseYaml)(match[1]);
-  const before = JSON.stringify(meta.cssclasses);
+  const before = JSON.stringify(meta);
   withNoteClass(meta);
-  if (edit) {
-    meta.id = q.id;
-    meta.fields = q.fields;
-  }
-  const header = edit || before !== JSON.stringify(meta.cssclasses) ? "---\n" + (0, import_obsidian3.stringifyYaml)(meta).trimEnd() + "\n---\n" : match[0];
+  if (edit) meta.id = q.id;
+  writeFields(meta, q.fields);
+  const header = edit || before !== JSON.stringify(meta) ? "---\n" + (0, import_obsidian3.stringifyYaml)(meta).trimEnd() + "\n---\n" : match[0];
   return header + updateNoteBody(text.slice(match[0].length), q);
 }
 var Store = class {
@@ -1180,6 +1266,16 @@ var Store = class {
     }
     return { result, errors };
   }
+  async refreshNote(file) {
+    const raw = await this.app.vault.read(file);
+    const q = decode(raw);
+    if (!q) throw Error("No se pudo leer el QSO.");
+    const next = prepareNote(raw, q);
+    if (next !== raw) await this.app.vault.process(file, (current) => {
+      if (current !== raw) throw Error("El registro cambi\xF3. Volv\xE9 a abrirlo.");
+      return next;
+    });
+  }
   async migrateNotes() {
     if (this.noteMigration) return this.noteMigration;
     const task = this.prepareNotes();
@@ -1254,8 +1350,8 @@ function previewImport(name, bytes) {
   const content = decodeImport(bytes);
   const records = /\.csv$/i.test(name) ? parseCsv(content) : parseAdi(content).records;
   if (!records.length) throw Error("El archivo no contiene QSO.");
-  const dates = records.map((f) => val(f, "QSO_DATE")).filter(validDate).sort();
-  return { name, records, first: dates[0] || "", last: dates[dates.length - 1] || "", invalidDates: records.length - dates.length };
+  const dates2 = records.map((f) => val(f, "QSO_DATE")).filter(validDate).sort();
+  return { name, records, first: dates2[0] || "", last: dates2[dates2.length - 1] || "", invalidDates: records.length - dates2.length };
 }
 function exactKey(f) {
   return JSON.stringify(Object.keys(f).sort().map((k) => [k, f[k].value, f[k].type || ""]));
@@ -1828,6 +1924,11 @@ var HamView = class extends import_obsidian4.ItemView {
     text.createDiv({ text: [val(f, "NAME"), val(f, "QTH"), val(f, "COUNTRY")].filter(Boolean).join(" \xB7 ") });
     const actions = card.createDiv("hamlog-actions hamlog-record-actions");
     const open = this.btn(actions, "", async () => {
+      try {
+        await this.plugin.store.refreshNote(row.file);
+      } catch (e) {
+        new import_obsidian4.Notice("No se pudo actualizar la ficha: " + String(e), 7e3);
+      }
       const leaf = this.app.workspace.getLeaf("tab");
       await leaf.openFile(row.file, { active: true, state: { mode: "preview" } });
       await this.app.workspace.revealLeaf(leaf);

@@ -1,13 +1,13 @@
 import {App,TFile,parseYaml,stringifyYaml,normalizePath} from "obsidian";
-import {Fields,Qso} from "./core";
+import {Qso} from "./core";
+import {readFields,writeFields} from "./properties";
 import {updateNoteBody} from "./note";
 import {ROOT,QSO_ROOT,EXPORT_ROOT,LEGACY_QSO,LEGACY_EXPORT,FOLDERS,dateFolder,isQsoPath,qsoPath} from "./paths";
 export {ROOT} from "./paths";
 export function decode(text:string):Qso|null{
  const m=/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(text);if(!m)return null;
- const x=parseYaml(m[1]);if(x?.type!=="hamlog-qso"||typeof x.id!=="string"||!x.fields||typeof x.fields!=="object")return null;
- for(const [k,v] of Object.entries(x.fields))if(!/^[A-Z0-9_]+$/.test(k)||!v||typeof (v as any).value!=="string"||((v as any).type!==undefined&&!/^[A-Z]$/.test((v as any).type)))throw Error("Campos inválidos");
- return {id:x.id,fields:x.fields as Fields};
+ const x=parseYaml(m[1]);if(x?.type!=="hamlog-qso"||typeof x.id!=="string")return null;
+ return {id:x.id,fields:readFields(x)};
 }
 const FRONT=/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/;
 const NOTE_CLASS="hamlog-qso-note";
@@ -19,14 +19,15 @@ function withNoteClass(meta:Record<string,unknown>){
  // Preserve nonstandard custom values rather than replacing them.
  return meta;
 }
-export function encode(q:Qso){return "---\n"+stringifyYaml(withNoteClass({type:"hamlog-qso",id:q.id,fields:q.fields})).trimEnd()+"\n---\n";}
+export function encode(q:Qso){return "---\n"+stringifyYaml(withNoteClass(writeFields({type:"hamlog-qso",id:q.id},q.fields))).trimEnd()+"\n---\n";}
 export function prepareNote(text:string,q:Qso,edit=false){
  const match=FRONT.exec(text);if(!match)throw Error("Falta YAML de HamLog.");
  const meta=parseYaml(match[1]) as Record<string,unknown>;
- const before=JSON.stringify(meta.cssclasses);
+ const before=JSON.stringify(meta);
  withNoteClass(meta);
- if(edit){meta.id=q.id;meta.fields=q.fields;}
- const header=edit||before!==JSON.stringify(meta.cssclasses)?"---\n"+stringifyYaml(meta).trimEnd()+"\n---\n":match[0];
+ if(edit)meta.id=q.id;
+ writeFields(meta,q.fields);
+ const header=edit||before!==JSON.stringify(meta)?"---\n"+stringifyYaml(meta).trimEnd()+"\n---\n":match[0];
  return header+updateNoteBody(text.slice(match[0].length),q);
 }
 type Entry={q:Qso;file:TFile;raw:string};
@@ -62,6 +63,7 @@ export class Store {
  }
  async list(){const result:Entry[]=[];const errors:string[]=[];const seen=new Map<string,Entry>();const files=this.app.vault.getMarkdownFiles().filter(f=>isQsoPath(f.path)).sort((a,b)=>Number(b.path.startsWith(QSO_ROOT+"/"))-Number(a.path.startsWith(QSO_ROOT+"/")));
   for(const file of files){try{const raw=await this.app.vault.read(file);const q=decode(raw);if(!q){errors.push(file.path);continue;}const prior=seen.get(q.id);if(prior){if(prior.raw!==raw)errors.push(file.path+" (ID duplicado con contenido distinto)");continue;}const entry={q,file,raw};seen.set(q.id,entry);result.push(entry);}catch{errors.push(file.path);}}return {result,errors};}
+ async refreshNote(file:TFile){const raw=await this.app.vault.read(file);const q=decode(raw);if(!q)throw Error("No se pudo leer el QSO.");const next=prepareNote(raw,q);if(next!==raw)await this.app.vault.process(file,current=>{if(current!==raw)throw Error("El registro cambió. Volvé a abrirlo.");return next;});}
  async migrateNotes(){
   if(this.noteMigration)return this.noteMigration;
   const task=this.prepareNotes();this.noteMigration=task;try{return await task;}finally{this.noteMigration=undefined;}
